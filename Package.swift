@@ -38,6 +38,9 @@ let package = Package(
         // ristretto255 (vendored libsodium subset) — thunder-rust >= 0.18 signs with FROST(ristretto255).
         // Production: Sidechain/FrostSchnorr.swift + RistrettoBip32.swift (see Packages/Ristretto255/README.md).
         .package(path: "Packages/Ristretto255"),
+        // SPIKE (zside-orchard-ffi-spike): zSide Orchard via a prebuilt Rust library. Run
+        // Packages/ZSideFFI/build-rust.sh first — its artifacts/ are gitignored.
+        .package(path: "Packages/ZSideFFI"),
         // The BDK seam lives in its own transpiled+bridged package (the SkipSQL pattern);
         // it carries the bdk-swift / bdk-android dependencies internally.
         .package(path: "Packages/WalletService")
@@ -52,6 +55,7 @@ let package = Package(
             .product(name: "Crypto", package: "swift-crypto"),
             .product(name: "Blake3", package: "SwiftBlake3"),
             .product(name: "Ristretto255", package: "Ristretto255"),
+            .product(name: "ZSideFFI", package: "ZSideFFI"),
             .product(name: "WalletService", package: "WalletService")
         ], resources: [.process("Resources")], plugins: [.plugin(name: "skipstone", package: "skip")]),
         // View-model / pure-logic tests. XCTest so they run on the host (`SKIP_BRIDGE=1 swift test`)

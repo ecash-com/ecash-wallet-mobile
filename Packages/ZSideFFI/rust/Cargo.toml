@@ -1,0 +1,34 @@
+# SPIKE (branch zside-orchard-ffi-spike): can a Rust Orchard library be linked into the Skip Fuse app
+# and RUN on iOS and Android? Not production code yet.
+#
+# Versions match thunder-orchard @ 61181fe (Cargo.lock was seeded from the node's), so key derivation and
+# Orchard behave exactly as the node does.
+[package]
+name = "zside_ffi"
+version = "0.0.1"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[lib]
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+# The node's own types crate (pinned to the same commit as the lockfile): Transaction, Borsh encoding,
+# the Orchard builder/prover, signing and the node's verifier — so nothing consensus-shaped is
+# re-implemented here. default-features off = no LMDB/shardtree.
+thunder_orchard_types = { git = "https://github.com/iwakura-rein/thunder-orchard", rev = "61181fe17289d52edbdef7ebff1189e885c61afd", default-features = false }
+bitcoin = "0.32.5"
+borsh = "1.3.1"
+rand = { version = "0.10", default-features = false, features = ["thread_rng"] }
+bech32 = "0.11.1"
+bip32ish = "0.1.1"
+blake3 = "1.8.3"
+curve25519-dalek = { version = "5", default-features = false, features = ["group"] }
+orchard = "0.14.0"
+zip32 = "0.2.0"
+
+[profile.release]
+lto = "fat"
+codegen-units = 1
+opt-level = 3

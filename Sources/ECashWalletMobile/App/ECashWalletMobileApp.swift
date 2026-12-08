@@ -63,6 +63,7 @@ let logger: Logger = Logger(subsystem: "com.layertwolabs.mobile.ecashwallet", ca
         logger.debug("onLaunch")
         // Ask for notification permission (cross-platform via UNUserNotificationCenter).
         notificationDelegate.requestPermission()
+        ZSideSpikeProbe.run()   // SPIKE ONLY — remove before merging
     }
 
     /* SKIP @bridge */public func onResume() {

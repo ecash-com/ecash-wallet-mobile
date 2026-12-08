@@ -1,0 +1,4 @@
+# Cargo output goes under the package's .build/, never rust/target: Skip copies each package into the
+# Android Gradle project and archives it, skipping only .build folders (rust/target cost ~5 GB there).
+[build]
+target-dir = "../.build/rust"
