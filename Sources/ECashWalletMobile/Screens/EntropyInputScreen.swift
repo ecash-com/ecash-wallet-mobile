@@ -154,6 +154,8 @@ struct EntropyInputScreen: View {
                     .rotationEffect(.degrees(180))
             }
             .rotationEffect(.degrees(180))
+            // It sits right under the navigation bar, so iOS 26 blurred it as a scroll edge.
+            .noScrollEdgeEffect()
             .frame(height: 84)
             Text(verbatim: vm.userInput.isEmpty
                     ? "Swipe below to add your own randomness"

@@ -142,6 +142,18 @@ extension View {
         #endif
     }
 
+    /// Turn off iOS 26's scroll-edge blur on a small inline scroll view. The system blurs a scroll
+    /// view's content where it meets the navigation bar; on a short box right under the bar (the
+    /// entropy string) that blur covered nearly all of it. Android has no such effect.
+    @ViewBuilder
+    func noScrollEdgeEffect() -> some View {
+        #if os(iOS)
+        self.scrollEdgeEffectHidden(true, for: .all)
+        #else
+        self
+        #endif
+    }
+
     /// Inset for a text field sitting inside a `Theme.bg2` box. iOS fields are text-height, so we
     /// pad all sides. Android's `TextField` maps to a Material `OutlinedTextField` that already has
     /// a ~56dp min-height + internal vertical padding, so we inset horizontally ONLY — otherwise
