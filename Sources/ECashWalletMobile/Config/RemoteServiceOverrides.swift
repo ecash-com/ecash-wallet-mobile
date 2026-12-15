@@ -7,7 +7,7 @@ import WalletService
 
 /// Last-known-good **remote overlay** for the per-network *services* (CoinNews indexer + faucet),
 /// persisted in UserDefaults. This is the services analog of `WalletManager`'s remote backend layer:
-/// the fetched `wallet-endpoints/v1.json` writes here, and `CoinNewsEndpointRegistry` / `FaucetRegistry`
+/// the remote config fetched from `https://dev.ecash.com/config` writes here, and `CoinNewsEndpointRegistry` / `FaucetRegistry`
 /// read here FIRST, falling back to their bundled (compiled) defaults when nothing is stored — so a
 /// service can be turned on / repointed by editing the config and redeploying, no app update needed.
 ///

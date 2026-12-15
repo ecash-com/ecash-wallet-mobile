@@ -5,7 +5,7 @@
 import SwiftUI
 
 /// Temporary centered placeholder built only from `Theme` tokens. Used by the not-yet-built
-/// tab screens; removed as each real screen lands in its PLAN.md slice.
+/// tab screens; removed as each real screen lands.
 struct PlaceholderScreen: View {
     // LocalizedStringKey + Text(_, bundle: .module) — Fuse-compatible localization (CLAUDE.md §10).
     var heading: LocalizedStringKey

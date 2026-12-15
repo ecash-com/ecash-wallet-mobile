@@ -41,6 +41,22 @@ extension OpenSourceLicense {
             license: "ISC (bundled BLAKE3 C: CC0-1.0 / Apache-2.0)",
             url: "https://github.com/thecoolwinter/SwiftBlake3"),
         OpenSourceLicense(
+            name: "swift-secp256k1 (bundles libsecp256k1)",
+            license: "MIT",
+            url: "https://github.com/21-DOT-DEV/swift-secp256k1"),
+        OpenSourceLicense(
+            name: "secp256k1-kmp (bundles libsecp256k1)",
+            license: "Apache-2.0 (libsecp256k1: MIT)",
+            url: "https://github.com/ACINQ/secp256k1-kmp"),
+        OpenSourceLicense(
+            name: "Firebase",
+            license: "Apache-2.0",
+            url: "https://github.com/firebase/firebase-ios-sdk"),
+        OpenSourceLicense(
+            name: "SkipFirebase",
+            license: "Apache-2.0",
+            url: "https://github.com/skiptools/skip-firebase"),
+        OpenSourceLicense(
             name: "SkipKeychain",
             license: "LGPL-3.0",
             url: "https://source.skip.tools/skip-keychain"),

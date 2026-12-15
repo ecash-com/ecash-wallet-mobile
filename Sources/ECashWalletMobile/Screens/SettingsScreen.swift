@@ -4,9 +4,7 @@
 
 import SwiftUI
 
-/// App settings. Native inset-grouped `List`; currently a working appearance toggle + version.
-/// Per-wallet info, per-network backends, app-lock, and currency land in the Settings slice
-/// (PLAN.md Slice 7).
+/// App settings: a native inset-grouped `List` (global, per-network backends, per-wallet, about).
 struct SettingsScreen: View {
     @AppStorage("appearance") var appearance = ""
     @Environment(AppState.self) var app

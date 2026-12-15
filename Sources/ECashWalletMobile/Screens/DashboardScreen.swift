@@ -78,7 +78,9 @@ struct DashboardScreen: View {
                 try? await Task.sleep(nanoseconds: Self.tickNanoseconds)
             }
         }
-        .task { await app.coinNews.load() }
+        // Keyed on the network: the feed follows the selected wallet, and a switch while this tab is
+        // showing must load the new network's board.
+        .task(id: app.selectedWallet?.network) { await app.coinNews.load() }
     }
 
     private var now: Int64 { Int64(Date().timeIntervalSince1970) }
@@ -126,12 +128,11 @@ struct DashboardScreen: View {
 
     // MARK: - 3. CoinNews
 
-    /// Coin News appears only while the selected wallet is ON the dashboard's network (betanet now,
-    /// mainnet after the config flip). From a Bitcoin, Signet, alphanet or Thunder wallet the section
-    /// would describe some other chain's board under the betanet dashboard, so it's left out entirely.
+    /// Coin News follows the selected wallet's network: shown where that network has a board, plus a
+    /// "not live yet" note on the Dashboard's own network (`DashboardCoinNewsGate`).
     private var showsCoinNews: Bool {
-        guard let walletNetwork = app.dashboard.network.walletNetwork else { return false }
-        return app.selectedWallet?.network == walletNetwork
+        DashboardCoinNewsGate.shows(walletNetwork: app.selectedWallet?.network,
+                                    dashboardNetwork: app.dashboard.network.walletNetwork)
     }
 
     @ViewBuilder private var coinNewsCard: some View {
