@@ -17,7 +17,7 @@ org migration. The Layer Two Labs identifier `com.layertwolabs.mobile.ecashwalle
 separate, published app on both stores — the new identifiers are a NEW listing, not an update.
 
 **Version** is centralized in `Skip.env` — `MARKETING_VERSION` (semantic, currently `1.5.3`) +
-`CURRENT_PROJECT_VERSION` (build number, currently `50`), shared by iOS and Android. **Bump
+`CURRENT_PROJECT_VERSION` (build number, currently `51`), shared by iOS and Android. **Bump
 `CURRENT_PROJECT_VERSION` before each repeat TestFlight/Play upload** (build numbers must be unique).
 
 ---
