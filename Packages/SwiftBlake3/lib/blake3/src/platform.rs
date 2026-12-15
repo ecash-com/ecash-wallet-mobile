@@ -1,5 +1,4 @@
-use crate::{portable, CVWords, IncrementCounter, BLOCK_LEN};
-use arrayref::{array_mut_ref, array_ref};
+use crate::{BLOCK_LEN, CVWords, IncrementCounter, portable};
 
 cfg_if::cfg_if! {
     if #[cfg(any(target_arch = "x86", target_arch = "x86_64"))] {
@@ -213,6 +212,14 @@ impl Platform {
         flags_end: u8,
         out: &mut [u8],
     ) {
+        // In practice this function is only ever called with N = BLOCK_LEN or N = CHUNK_LEN.
+        // However, it's technically public (but hidden) for benchmarks, and it's a safe function,
+        // so we need to handle weird values. For example, some of the assembly implementations
+        // will over-read in the N = 0 case. N is a const generic, so for normal callers these
+        // asserts get compiled out.
+        assert_ne!(N, 0);
+        assert_eq!(N % BLOCK_LEN, 0);
+
         match self {
             Platform::Portable => portable::hash_many(
                 inputs,
@@ -401,6 +408,44 @@ impl Platform {
         // Assumed to be safe if the "wasm32_simd" feature is on.
         Some(Self::WASM32_SIMD)
     }
+
+    #[cfg(test)]
+    #[allow(unreachable_code)]
+    pub fn all_supported() -> impl Iterator<Item = Self> {
+        let mut all = arrayvec::ArrayVec::<_, 5>::new();
+        all.push(Platform::Portable);
+        #[cfg(miri)]
+        {
+            return all.into_iter();
+        }
+        #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+        {
+            if sse2_detected() {
+                all.push(Platform::SSE2);
+            }
+            if sse41_detected() {
+                all.push(Platform::SSE41);
+            }
+            if avx2_detected() {
+                all.push(Platform::AVX2);
+            }
+            #[cfg(blake3_avx512_ffi)]
+            {
+                if avx512_detected() {
+                    all.push(Platform::AVX512);
+                }
+            }
+        }
+        #[cfg(blake3_neon)]
+        {
+            all.push(Platform::NEON);
+        }
+        #[cfg(blake3_wasm32_simd)]
+        {
+            all.push(Platform::WASM32_SIMD);
+        }
+        all.into_iter()
+    }
 }
 
 // Note that AVX-512 is divided into multiple featuresets, and we use two of
@@ -408,7 +453,7 @@ impl Platform {
 #[cfg(blake3_avx512_ffi)]
 #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 #[inline(always)]
-#[allow(unreachable_code)]
+#[allow(deprecated)] // TODO: revert this after https://github.com/RustCrypto/utils/pull/1515 is released
 pub fn avx512_detected() -> bool {
     if cfg!(miri) {
         return false;
@@ -418,24 +463,14 @@ pub fn avx512_detected() -> bool {
     if cfg!(feature = "no_avx512") {
         return false;
     }
-    // Static check, e.g. for building with target-cpu=native.
-    #[cfg(all(target_feature = "avx512f", target_feature = "avx512vl"))]
-    {
-        return true;
-    }
-    // Dynamic check, if std is enabled.
-    #[cfg(feature = "std")]
-    {
-        if is_x86_feature_detected!("avx512f") && is_x86_feature_detected!("avx512vl") {
-            return true;
-        }
-    }
-    false
+
+    cpufeatures::new!(has_avx512, "avx512f", "avx512vl");
+    has_avx512::get()
 }
 
 #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 #[inline(always)]
-#[allow(unreachable_code)]
+#[allow(deprecated)] // TODO: revert this after https://github.com/RustCrypto/utils/pull/1515 is released
 pub fn avx2_detected() -> bool {
     if cfg!(miri) {
         return false;
@@ -445,24 +480,14 @@ pub fn avx2_detected() -> bool {
     if cfg!(feature = "no_avx2") {
         return false;
     }
-    // Static check, e.g. for building with target-cpu=native.
-    #[cfg(target_feature = "avx2")]
-    {
-        return true;
-    }
-    // Dynamic check, if std is enabled.
-    #[cfg(feature = "std")]
-    {
-        if is_x86_feature_detected!("avx2") {
-            return true;
-        }
-    }
-    false
+
+    cpufeatures::new!(has_avx2, "avx2");
+    has_avx2::get()
 }
 
 #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 #[inline(always)]
-#[allow(unreachable_code)]
+#[allow(deprecated)] // TODO: revert this after https://github.com/RustCrypto/utils/pull/1515 is released
 pub fn sse41_detected() -> bool {
     if cfg!(miri) {
         return false;
@@ -472,24 +497,14 @@ pub fn sse41_detected() -> bool {
     if cfg!(feature = "no_sse41") {
         return false;
     }
-    // Static check, e.g. for building with target-cpu=native.
-    #[cfg(target_feature = "sse4.1")]
-    {
-        return true;
-    }
-    // Dynamic check, if std is enabled.
-    #[cfg(feature = "std")]
-    {
-        if is_x86_feature_detected!("sse4.1") {
-            return true;
-        }
-    }
-    false
+
+    cpufeatures::new!(has_sse41, "sse4.1");
+    has_sse41::get()
 }
 
 #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 #[inline(always)]
-#[allow(unreachable_code)]
+#[allow(deprecated)] // TODO: revert this after https://github.com/RustCrypto/utils/pull/1515 is released
 pub fn sse2_detected() -> bool {
     if cfg!(miri) {
         return false;
@@ -499,89 +514,79 @@ pub fn sse2_detected() -> bool {
     if cfg!(feature = "no_sse2") {
         return false;
     }
-    // Static check, e.g. for building with target-cpu=native.
-    #[cfg(target_feature = "sse2")]
-    {
-        return true;
-    }
-    // Dynamic check, if std is enabled.
-    #[cfg(feature = "std")]
-    {
-        if is_x86_feature_detected!("sse2") {
-            return true;
-        }
-    }
-    false
+
+    cpufeatures::new!(has_sse2, "sse2");
+    has_sse2::get()
 }
 
 #[inline(always)]
 pub fn words_from_le_bytes_32(bytes: &[u8; 32]) -> [u32; 8] {
     let mut out = [0; 8];
-    out[0] = u32::from_le_bytes(*array_ref!(bytes, 0 * 4, 4));
-    out[1] = u32::from_le_bytes(*array_ref!(bytes, 1 * 4, 4));
-    out[2] = u32::from_le_bytes(*array_ref!(bytes, 2 * 4, 4));
-    out[3] = u32::from_le_bytes(*array_ref!(bytes, 3 * 4, 4));
-    out[4] = u32::from_le_bytes(*array_ref!(bytes, 4 * 4, 4));
-    out[5] = u32::from_le_bytes(*array_ref!(bytes, 5 * 4, 4));
-    out[6] = u32::from_le_bytes(*array_ref!(bytes, 6 * 4, 4));
-    out[7] = u32::from_le_bytes(*array_ref!(bytes, 7 * 4, 4));
+    out[0] = u32::from_le_bytes(bytes[0 * 4..][..4].try_into().unwrap());
+    out[1] = u32::from_le_bytes(bytes[1 * 4..][..4].try_into().unwrap());
+    out[2] = u32::from_le_bytes(bytes[2 * 4..][..4].try_into().unwrap());
+    out[3] = u32::from_le_bytes(bytes[3 * 4..][..4].try_into().unwrap());
+    out[4] = u32::from_le_bytes(bytes[4 * 4..][..4].try_into().unwrap());
+    out[5] = u32::from_le_bytes(bytes[5 * 4..][..4].try_into().unwrap());
+    out[6] = u32::from_le_bytes(bytes[6 * 4..][..4].try_into().unwrap());
+    out[7] = u32::from_le_bytes(bytes[7 * 4..][..4].try_into().unwrap());
     out
 }
 
 #[inline(always)]
 pub fn words_from_le_bytes_64(bytes: &[u8; 64]) -> [u32; 16] {
     let mut out = [0; 16];
-    out[0] = u32::from_le_bytes(*array_ref!(bytes, 0 * 4, 4));
-    out[1] = u32::from_le_bytes(*array_ref!(bytes, 1 * 4, 4));
-    out[2] = u32::from_le_bytes(*array_ref!(bytes, 2 * 4, 4));
-    out[3] = u32::from_le_bytes(*array_ref!(bytes, 3 * 4, 4));
-    out[4] = u32::from_le_bytes(*array_ref!(bytes, 4 * 4, 4));
-    out[5] = u32::from_le_bytes(*array_ref!(bytes, 5 * 4, 4));
-    out[6] = u32::from_le_bytes(*array_ref!(bytes, 6 * 4, 4));
-    out[7] = u32::from_le_bytes(*array_ref!(bytes, 7 * 4, 4));
-    out[8] = u32::from_le_bytes(*array_ref!(bytes, 8 * 4, 4));
-    out[9] = u32::from_le_bytes(*array_ref!(bytes, 9 * 4, 4));
-    out[10] = u32::from_le_bytes(*array_ref!(bytes, 10 * 4, 4));
-    out[11] = u32::from_le_bytes(*array_ref!(bytes, 11 * 4, 4));
-    out[12] = u32::from_le_bytes(*array_ref!(bytes, 12 * 4, 4));
-    out[13] = u32::from_le_bytes(*array_ref!(bytes, 13 * 4, 4));
-    out[14] = u32::from_le_bytes(*array_ref!(bytes, 14 * 4, 4));
-    out[15] = u32::from_le_bytes(*array_ref!(bytes, 15 * 4, 4));
+    out[0] = u32::from_le_bytes(bytes[0 * 4..][..4].try_into().unwrap());
+    out[1] = u32::from_le_bytes(bytes[1 * 4..][..4].try_into().unwrap());
+    out[2] = u32::from_le_bytes(bytes[2 * 4..][..4].try_into().unwrap());
+    out[3] = u32::from_le_bytes(bytes[3 * 4..][..4].try_into().unwrap());
+    out[4] = u32::from_le_bytes(bytes[4 * 4..][..4].try_into().unwrap());
+    out[5] = u32::from_le_bytes(bytes[5 * 4..][..4].try_into().unwrap());
+    out[6] = u32::from_le_bytes(bytes[6 * 4..][..4].try_into().unwrap());
+    out[7] = u32::from_le_bytes(bytes[7 * 4..][..4].try_into().unwrap());
+    out[8] = u32::from_le_bytes(bytes[8 * 4..][..4].try_into().unwrap());
+    out[9] = u32::from_le_bytes(bytes[9 * 4..][..4].try_into().unwrap());
+    out[10] = u32::from_le_bytes(bytes[10 * 4..][..4].try_into().unwrap());
+    out[11] = u32::from_le_bytes(bytes[11 * 4..][..4].try_into().unwrap());
+    out[12] = u32::from_le_bytes(bytes[12 * 4..][..4].try_into().unwrap());
+    out[13] = u32::from_le_bytes(bytes[13 * 4..][..4].try_into().unwrap());
+    out[14] = u32::from_le_bytes(bytes[14 * 4..][..4].try_into().unwrap());
+    out[15] = u32::from_le_bytes(bytes[15 * 4..][..4].try_into().unwrap());
     out
 }
 
 #[inline(always)]
 pub fn le_bytes_from_words_32(words: &[u32; 8]) -> [u8; 32] {
     let mut out = [0; 32];
-    *array_mut_ref!(out, 0 * 4, 4) = words[0].to_le_bytes();
-    *array_mut_ref!(out, 1 * 4, 4) = words[1].to_le_bytes();
-    *array_mut_ref!(out, 2 * 4, 4) = words[2].to_le_bytes();
-    *array_mut_ref!(out, 3 * 4, 4) = words[3].to_le_bytes();
-    *array_mut_ref!(out, 4 * 4, 4) = words[4].to_le_bytes();
-    *array_mut_ref!(out, 5 * 4, 4) = words[5].to_le_bytes();
-    *array_mut_ref!(out, 6 * 4, 4) = words[6].to_le_bytes();
-    *array_mut_ref!(out, 7 * 4, 4) = words[7].to_le_bytes();
+    *<&mut [u8; 4]>::try_from(&mut out[0 * 4..][..4]).unwrap() = words[0].to_le_bytes();
+    *<&mut [u8; 4]>::try_from(&mut out[1 * 4..][..4]).unwrap() = words[1].to_le_bytes();
+    *<&mut [u8; 4]>::try_from(&mut out[2 * 4..][..4]).unwrap() = words[2].to_le_bytes();
+    *<&mut [u8; 4]>::try_from(&mut out[3 * 4..][..4]).unwrap() = words[3].to_le_bytes();
+    *<&mut [u8; 4]>::try_from(&mut out[4 * 4..][..4]).unwrap() = words[4].to_le_bytes();
+    *<&mut [u8; 4]>::try_from(&mut out[5 * 4..][..4]).unwrap() = words[5].to_le_bytes();
+    *<&mut [u8; 4]>::try_from(&mut out[6 * 4..][..4]).unwrap() = words[6].to_le_bytes();
+    *<&mut [u8; 4]>::try_from(&mut out[7 * 4..][..4]).unwrap() = words[7].to_le_bytes();
     out
 }
 
 #[inline(always)]
 pub fn le_bytes_from_words_64(words: &[u32; 16]) -> [u8; 64] {
     let mut out = [0; 64];
-    *array_mut_ref!(out, 0 * 4, 4) = words[0].to_le_bytes();
-    *array_mut_ref!(out, 1 * 4, 4) = words[1].to_le_bytes();
-    *array_mut_ref!(out, 2 * 4, 4) = words[2].to_le_bytes();
-    *array_mut_ref!(out, 3 * 4, 4) = words[3].to_le_bytes();
-    *array_mut_ref!(out, 4 * 4, 4) = words[4].to_le_bytes();
-    *array_mut_ref!(out, 5 * 4, 4) = words[5].to_le_bytes();
-    *array_mut_ref!(out, 6 * 4, 4) = words[6].to_le_bytes();
-    *array_mut_ref!(out, 7 * 4, 4) = words[7].to_le_bytes();
-    *array_mut_ref!(out, 8 * 4, 4) = words[8].to_le_bytes();
-    *array_mut_ref!(out, 9 * 4, 4) = words[9].to_le_bytes();
-    *array_mut_ref!(out, 10 * 4, 4) = words[10].to_le_bytes();
-    *array_mut_ref!(out, 11 * 4, 4) = words[11].to_le_bytes();
-    *array_mut_ref!(out, 12 * 4, 4) = words[12].to_le_bytes();
-    *array_mut_ref!(out, 13 * 4, 4) = words[13].to_le_bytes();
-    *array_mut_ref!(out, 14 * 4, 4) = words[14].to_le_bytes();
-    *array_mut_ref!(out, 15 * 4, 4) = words[15].to_le_bytes();
+    *<&mut [u8; 4]>::try_from(&mut out[0 * 4..][..4]).unwrap() = words[0].to_le_bytes();
+    *<&mut [u8; 4]>::try_from(&mut out[1 * 4..][..4]).unwrap() = words[1].to_le_bytes();
+    *<&mut [u8; 4]>::try_from(&mut out[2 * 4..][..4]).unwrap() = words[2].to_le_bytes();
+    *<&mut [u8; 4]>::try_from(&mut out[3 * 4..][..4]).unwrap() = words[3].to_le_bytes();
+    *<&mut [u8; 4]>::try_from(&mut out[4 * 4..][..4]).unwrap() = words[4].to_le_bytes();
+    *<&mut [u8; 4]>::try_from(&mut out[5 * 4..][..4]).unwrap() = words[5].to_le_bytes();
+    *<&mut [u8; 4]>::try_from(&mut out[6 * 4..][..4]).unwrap() = words[6].to_le_bytes();
+    *<&mut [u8; 4]>::try_from(&mut out[7 * 4..][..4]).unwrap() = words[7].to_le_bytes();
+    *<&mut [u8; 4]>::try_from(&mut out[8 * 4..][..4]).unwrap() = words[8].to_le_bytes();
+    *<&mut [u8; 4]>::try_from(&mut out[9 * 4..][..4]).unwrap() = words[9].to_le_bytes();
+    *<&mut [u8; 4]>::try_from(&mut out[10 * 4..][..4]).unwrap() = words[10].to_le_bytes();
+    *<&mut [u8; 4]>::try_from(&mut out[11 * 4..][..4]).unwrap() = words[11].to_le_bytes();
+    *<&mut [u8; 4]>::try_from(&mut out[12 * 4..][..4]).unwrap() = words[12].to_le_bytes();
+    *<&mut [u8; 4]>::try_from(&mut out[13 * 4..][..4]).unwrap() = words[13].to_le_bytes();
+    *<&mut [u8; 4]>::try_from(&mut out[14 * 4..][..4]).unwrap() = words[14].to_le_bytes();
+    *<&mut [u8; 4]>::try_from(&mut out[15 * 4..][..4]).unwrap() = words[15].to_le_bytes();
     out
 }

@@ -5,6 +5,13 @@
 
 A Swift wrapper for the official C/Rust implementation of BLAKE3.
 
+> **Vendored in the eCash.com Wallet.** Swift wrapper: thecoolwinter/SwiftBlake3 0.1.0 (its only
+> release). C code: `lib/blake3` is an unmodified copy of BLAKE3-team/BLAKE3 **1.8.9** (updated from
+> 1.8.2 on 2026-12-15; nothing in the hashing changed). Our one fix lives in `Package.swift`: the C is
+> forced to the portable path, because upstream's NEON gating left Android with an undefined symbol.
+> To update: replace `lib/blake3` with a release tree (without `.git`), run the app's
+> `Blake3VectorTests` (official vectors), and launch the app on a real Android device.
+
 # What is this?
 
 This is a fork of [JoshuaBrest's library](https://github.com/JoshuaBrest/blake3-swift) with some changes. This package is now concurrency-safe, and implements copy-on-write for the hasher. 

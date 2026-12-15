@@ -2,6 +2,11 @@
 -keep class skip.** { *; }
 -keep class tools.skip.** { *; }
 -keep class kotlin.jvm.functions.** {*;}
+# Skip >= 1.9.2x bridges async Swift methods as Kotlin `callback_*` functions returning
+# kotlinx.coroutines.Job, and the native side looks them up over JNI by that exact name. Without
+# this, R8 renames Job (to e.g. `f1`), the lookup fails, and the app traps at launch in
+# UNUserNotificationCenter.requestAuthorization. Line taken from Skip 1.9.26's app template.
+-keep interface kotlinx.coroutines.Job { void cancel(java.util.concurrent.CancellationException); }
 -keep class com.sun.jna.** { *; }
 -dontwarn java.awt.**
 -keep class * implements com.sun.jna.** { *; }
