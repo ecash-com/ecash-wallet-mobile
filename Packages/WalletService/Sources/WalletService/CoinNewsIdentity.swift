@@ -32,7 +32,7 @@ public enum CoinNewsIdentity {
         } catch {
             throw WalletError.invalidMnemonic
         }
-        let secretKey = DescriptorSecretKey(network: BDKSeam.network(network), mnemonic: mnemonic, password: nil)
+        let secretKey = DescriptorSecretKey(networkKind: BDKSeam.networkKind(BDKSeam.network(network)), mnemonic: mnemonic, password: nil)
         let derived = try secretKey.derive(path: DerivationPath(path: derivationPath))
         // bdk-swift's secretBytes() returns Data; bdk-android's returns a Kotlin ByteArray.
         #if !os(Android)

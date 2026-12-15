@@ -307,6 +307,12 @@ Recommendation: **ship on (2), file (1) in parallel, delete (2) when the binding
 > spec-vector tests and a persistence round-trip. **Built on (2)** (`WalletEngine.prepareDeposit`,
 > ≤32 attempts, rejected builds cancelled). After the upgrade, set `.ordering(.untouched)` and delete
 > the loop; keep the shape check, which guards more than ordering.
+>
+> **Done 2026-12-14 (bdk 3.2.0, `docs/bdk-upgrade.md`).** `buildDepositPsbt` sets
+> `TxOrdering.untouched` (treasury, address OP_RETURN, change), `prepareDeposit` builds once, and the
+> loop and `depositOrderingAttempts` are gone. It had to go: bdk_wallet 3.0 removed `cancel_tx`, which
+> the loop used to give back the change address of a rejected build. The shape check stays, now as a
+> refusal rather than a retry.
 
 ### 4b. Signing the foreign input
 

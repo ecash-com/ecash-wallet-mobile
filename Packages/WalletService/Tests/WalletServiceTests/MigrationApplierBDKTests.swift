@@ -70,8 +70,8 @@ final class MigrationApplierBDKTests: XCTestCase {
         let net = BDKSeam.network(network)
         let path = chainDir.appendingPathComponent(WalletAccount.legacyStoreName(walletId: id, network: network)).path
         let persister = try Persister.newSqlite(path: path)
-        let wallet = try Wallet(descriptor: try Descriptor(descriptor: storeKeys.externalDescriptor, network: net),
-                                changeDescriptor: try Descriptor(descriptor: storeKeys.internalDescriptor, network: net),
+        let wallet = try Wallet(descriptor: try Descriptor(descriptor: storeKeys.externalDescriptor, networkKind: BDKSeam.networkKind(net)),
+                                changeDescriptor: try Descriptor(descriptor: storeKeys.internalDescriptor, networkKind: BDKSeam.networkKind(net)),
                                 network: net, persister: persister)
         if sats > 0 {
             let script = wallet.revealNextAddress(keychain: .external).address.scriptPubkey().toBytes()

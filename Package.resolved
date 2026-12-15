@@ -1,5 +1,5 @@
 {
-  "originHash" : "8a28e57b8f598d560f91c799faa5f8cbd14bc9f4301183ef3af80bf74599d3f5",
+  "originHash" : "d8383bd3c5b96e349bd8bbfa4feef645daba0b6813c6428b6b28f21e7261c401",
   "pins" : [
     {
       "identity" : "abseil-cpp-binary",
@@ -24,8 +24,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/bitcoindevkit/bdk-swift.git",
       "state" : {
-        "revision" : "c38d7caa06ec26289cb40b1ea42531aea631c47e",
-        "version" : "2.3.1"
+        "revision" : "0548979f4be34d2495a361edd3f54e8e631e159a",
+        "version" : "3.2.0"
       }
     },
     {

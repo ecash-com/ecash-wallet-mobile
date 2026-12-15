@@ -65,7 +65,7 @@ final class UnconfirmedSpendTests: XCTestCase {
     /// One CONFIRMED coin of 5,000,000 and one UNCONFIRMED incoming payment of 250,000 (someone
     /// else's inputs), both at our single address.
     private func makeFixture() throws -> Fixture {
-        let descriptor = try Descriptor(descriptor: Self.descriptor, network: .bitcoin)
+        let descriptor = try Descriptor(descriptor: Self.descriptor, networkKind: .main)
         let scratch = try Wallet.createSingle(descriptor: descriptor, network: .bitcoin,
                                               persister: try Persister.newInMemory())
         let ourScript = scratch.revealNextAddress(keychain: .external).address.scriptPubkey().toBytes()
@@ -137,6 +137,25 @@ final class UnconfirmedSpendTests: XCTestCase {
     }
 
     /// Internal txid bytes (what a spending input references) from BDK's display-order txid.
+    /// A REAL signed spend of our coin at `txid:0`, as a broadcast send is. The descriptor's key is
+    /// the secp256k1 generator, i.e. private key 1, so the test can sign it. Since bdk_wallet 3.2.1,
+    /// `applyUnconfirmedTxs` drops a transaction whose inputs from this wallet aren't validly signed
+    /// (forged-transaction protection), so an unsigned hand-built "send" no longer counts.
+    private static func signedSpend(from wallet: Wallet, txid: Txid, to script: Data, sats: UInt64,
+                                    fee: UInt64) throws -> Transaction {
+        let psbt = try TxBuilder()
+            .addUtxo(outpoint: OutPoint(txid: txid, vout: 0))
+            .manuallySelectedOnly()
+            .addRecipient(script: Script(rawOutputScript: script), amount: BitcoinDevKit.Amount.fromSat(satoshi: sats))
+            .feeAbsolute(feeAmount: BitcoinDevKit.Amount.fromSat(satoshi: fee))
+            .finish(wallet: wallet)
+        let key1 = try Descriptor(descriptor: "pkh(KwDiBf89QgGbjEhKnhXJuH7LrciVrZi3qYjgd9M7rFU73sVHnoWn)",
+                                  networkKind: .main)
+        let signer = try Wallet.createSingle(descriptor: key1, network: .bitcoin, persister: try Persister.newInMemory())
+        guard try signer.sign(psbt: psbt, signOptions: nil) else { throw WalletError.signingFailed }
+        return try psbt.extractTx()
+    }
+
     private static func internalBytes(_ txid: Txid) -> Data {
         let hex = "\(txid)"
         var bytes = [UInt8]()
@@ -158,14 +177,12 @@ final class UnconfirmedSpendTests: XCTestCase {
         let fixture = try makeFixture()
         let engine = fixture.engine
         let wallet = fixture.wallet
-        let ourScript = fixture.ourScript
         let theirScript = Data([0x00, 0x14] + [UInt8](repeating: 0x42, count: 20))
         let incoming = fixture.incomingTxid
         let confirmed = fixture.confirmedTxid
 
         // We spend the 250,000 incoming coin: 200,000 away, 49,000 change back to us.
-        let chained = try Transaction(transactionBytes: Self.rawTransaction(
-            inputs: [(Self.internalBytes(incoming), 0)], outputs: [(200_000, theirScript), (49_000, ourScript)]))
+        let chained = try Self.signedSpend(from: wallet, txid: incoming, to: theirScript, sats: 200_000, fee: 1_000)
         wallet.applyUnconfirmedTxs(unconfirmedTxs: [UnconfirmedTx(tx: chained, lastSeen: 1_790_000_300)])
 
         XCTAssertEqual(try engine.balance(), Amount(sats: 5_049_000))
@@ -177,8 +194,7 @@ final class UnconfirmedSpendTests: XCTestCase {
 
         // A send funded by the CONFIRMED coin: its change is ours to trust, and the unconfirmed share
         // is unchanged by it.
-        let clean = try Transaction(transactionBytes: Self.rawTransaction(
-            inputs: [(Self.internalBytes(confirmed), 0)], outputs: [(1_000_000, theirScript), (3_990_000, ourScript)]))
+        let clean = try Self.signedSpend(from: wallet, txid: confirmed, to: theirScript, sats: 1_000_000, fee: 10_000)
         wallet.applyUnconfirmedTxs(unconfirmedTxs: [UnconfirmedTx(tx: clean, lastSeen: 1_790_000_400)])
         XCTAssertEqual(try engine.balance(), Amount(sats: 4_039_000))
         XCTAssertEqual(try engine.unconfirmedBalance(), Amount(sats: 49_000), "trusted change is not unconfirmed")

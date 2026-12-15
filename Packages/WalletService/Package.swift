@@ -24,8 +24,8 @@ let package = Package(
         .package(url: "https://source.skip.tools/skip-keychain.git", "0.0.0"..<"2.0.0"),
         // NOTE: SkipSQL (local DB) is added back in M2 with the real SQLiteWalletStore.
         // BDK — Apple binary, linked only on Apple platforms. Android gets bdk-android
-        // via Skip/skip.yml. Pinned to 2.3.x: stay pre-3.0.
-        .package(url: "https://github.com/bitcoindevkit/bdk-swift.git", .upToNextMinor(from: "2.3.1")),
+        // via Skip/skip.yml. Pinned EXACTLY, in lock-step with bdk-android in Skip/skip.yml (same Rust core).
+        .package(url: "https://github.com/bitcoindevkit/bdk-swift.git", exact: "3.2.0"),
         // BIP-340 Schnorr for CoinNews authorship (iOS/macOS only — Android uses
         // fr.acinq.secp256k1 via Skip/skip.yml). Product `P256K`; `schnorrsig` is a default trait.
         .package(url: "https://github.com/21-DOT-DEV/swift-secp256k1.git", .upToNextMinor(from: "0.23.2")),
@@ -44,6 +44,6 @@ let package = Package(
         .testTarget(name: "WalletServiceTests", dependencies: [
             "WalletService",
             .product(name: "SkipTest", package: "skip"),
-        ], plugins: [.plugin(name: "skipstone", package: "skip")]),
+        ], exclude: ["Fixtures"], plugins: [.plugin(name: "skipstone", package: "skip")]),
     ]
 )

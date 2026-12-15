@@ -48,11 +48,11 @@ final class DepositEngineTests: XCTestCase {
     /// A betanet wallet (`.ecashBeta` → BDK mainnet params) holding one confirmed coin of `sats`.
     private func makeFundedWallet(sats: UInt64 = 5_000_000) throws -> Fixture {
         let mnemonic = try Mnemonic.fromString(mnemonic: Self.mnemonic)
-        let key = DescriptorSecretKey(network: .bitcoin, mnemonic: mnemonic, password: nil)
-        let externalPrivate = Descriptor.newBip84(secretKey: key, keychainKind: .external, network: .bitcoin)
-        let internalPrivate = Descriptor.newBip84(secretKey: key, keychainKind: .internal, network: .bitcoin)
-        let externalPublic = try Descriptor(descriptor: externalPrivate.description, network: .bitcoin)
-        let internalPublic = try Descriptor(descriptor: internalPrivate.description, network: .bitcoin)
+        let key = DescriptorSecretKey(networkKind: .main, mnemonic: mnemonic, password: nil)
+        let externalPrivate = Descriptor.newBip84(secretKey: key, keychainKind: .external, networkKind: .main)
+        let internalPrivate = Descriptor.newBip84(secretKey: key, keychainKind: .internal, networkKind: .main)
+        let externalPublic = try Descriptor(descriptor: externalPrivate.description, networkKind: .main)
+        let internalPublic = try Descriptor(descriptor: internalPrivate.description, networkKind: .main)
 
         let scratch = try Wallet(descriptor: externalPublic, changeDescriptor: internalPublic,
                                  network: .bitcoin, persister: try Persister.newInMemory())
@@ -193,18 +193,30 @@ final class DepositEngineTests: XCTestCase {
         XCTAssertTrue(f.engine.isExpectedDeposit(try sign(prepared, with: f), prepared))
     }
 
-    func testRepeatedBuildsDontBurnChangeAddresses() throws {
-        // Every rejected (mis-ordered) build is cancelled. Ten deposits' worth of building must leave
-        // the internal keychain's next address where a single build would.
-        let f = try makeFundedWallet()
+    func testEveryBuildComesOutInDepositOrder() throws {
+        // `TxOrdering.untouched` makes the order deterministic: treasury, address OP_RETURN, change.
+        // There is no retry any more, so any build that came out wrong would throw here.
         for _ in 0..<10 {
+            let f = try makeFundedWallet()
             let prepared = try f.engine.prepareDeposit(
                 slot: 98, address: Self.thunderAddress, amount: Amount(sats: 50_000), feeRate: FeeRate(satPerVByte: 1),
                 previousTreasury: nil, treasuryTxid: nil, treasuryVout: 0, treasuryValueSats: 0)
-            f.watchOnly.cancelTx(tx: try prepared.psbt.extractTx())
+            let outputs = try prepared.psbt.extractTx().output()
+            XCTAssertEqual(outputs.count, 3)
+            XCTAssertEqual(outputs[0].scriptPubkey.toBytes(), Data([0xb7, 0x01, 98, 0x51]))      // treasury
+            XCTAssertEqual(Drivechain.depositAddress(fromScript: outputs[1].scriptPubkey.toBytes()), Self.thunderAddress)
         }
-        let next = f.watchOnly.nextUnusedAddress(keychain: .internal)
-        XCTAssertLessThan(next.index, 2, "abandoned builds must not reveal fresh change addresses")
+    }
+
+    func testABuildRevealsAtMostOneChangeAddress() throws {
+        // Was "rejected builds are cancelled" (bdk 2.3 `cancelTx`, removed in bdk_wallet 3.0). With a
+        // single build per deposit there's nothing to cancel; what must hold is that a deposit costs
+        // at most one change address, so change never drifts past a restore's gap limit.
+        let f = try makeFundedWallet()
+        _ = try f.engine.prepareDeposit(
+            slot: 98, address: Self.thunderAddress, amount: Amount(sats: 50_000), feeRate: FeeRate(satPerVByte: 1),
+            previousTreasury: nil, treasuryTxid: nil, treasuryVout: 0, treasuryValueSats: 0)
+        XCTAssertLessThan(f.watchOnly.nextUnusedAddress(keychain: .internal).index, 2)
     }
 
     // MARK: - Refusals: the enforcer's claim must match the chain

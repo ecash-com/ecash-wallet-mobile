@@ -54,14 +54,14 @@ A native mobile Bitcoin wallet — **eCash.com Wallet** — for **eCash**, the L
 | Language | Swift 6 | Shared across both platforms via Skip |
 | UI | SwiftUI → Compose | Skip transpiles SwiftUI to Jetpack Compose |
 | Cross-platform | Skip — **Fuse app + Lite `WalletService`** | Decided 2026-06-11; see §5 |
-| Wallet engine (iOS) | `bdk-swift` (SPM, product `BitcoinDevKit`) | ~2.3.x; precompiled `xcframework` |
-| Wallet engine (Android) | `bdk-android` (Maven `org.bitcoindevkit:bdk-android`) | ~2.3.x; needs **NDK 27+**, **Kotlin 2.1.10+** |
+| Wallet engine (iOS) | `bdk-swift` (SPM, product `BitcoinDevKit`) | **3.2.0, pinned exact** (upgraded from 2.3.1 on 2026-12-14, `docs/bdk-upgrade.md`); precompiled `xcframework` |
+| Wallet engine (Android) | `bdk-android` (Maven `org.bitcoindevkit:bdk-android`) | **3.2.0**, in lock-step with bdk-swift; needs **NDK 27+**, **Kotlin 2.1.10+** |
 | Secure storage | SkipKeychain | iOS Keychain / Android Keystore |
 | Local storage | **BDK-owned SQLite** (chain data — UTXOs/txs/derivation state, per wallet via `Persister.newSqlite`) + **JSON `FileWalletStore`** (public wallet-list metadata) | **NOT SkipSQL** (removed — BDK owns its own store). Secrets → Keychain (above). Account/address labels are app-owned metadata (post-v1; see `docs/accounts-and-labels.md`). |
 | QR | **generate:** QRCodeGenerator (pure-Swift) · **scan:** SkipQRCode (Android ML Kit) / AVFoundation (iOS) | Receive QR + Send scanner; SkipQRCode is scan-only |
 | Min OS | iOS 26+ (manifest `.iOS("26.0")` + `IPHONEOS_DEPLOYMENT_TARGET=26.0`; ≈75–86% of active iPhones, climbing), Android 9 (**API 28** — Skip Fuse floor; emitted `minSdkVersion=28`, ≈93.5% of active devices) | iOS-26 floor lets the iOS path use Liquid Glass without `#available`; bdk-android needs NDK 27+ / NDK target API ≥29. macOS test/transpile host stays `.v14`. |
 
-Pin exact versions in `Package.swift` / `skip.yml`. BDK is pre-3.0 on an ~8-week cadence — upgrade deliberately, never float.
+Pin exact versions in `Package.swift` / `skip.yml`. BDK ships on an ~8-week cadence — upgrade deliberately, never float, and only through the golden-vector gate (`BDKUpgradeGoldenTests`, `docs/bdk-upgrade.md`).
 
 ### Claude Code tooling (Skip skills)
 
@@ -138,7 +138,7 @@ build:
   contents:
     - block: 'dependencies'
       contents:
-        - 'implementation("org.bitcoindevkit:bdk-android:2.3.1")'
+        - 'implementation("org.bitcoindevkit:bdk-android:3.2.0")'
 ```
 
 `Package.swift` (adds the iOS dependency, excluded from the Android build):
@@ -146,7 +146,7 @@ build:
 ```swift
 dependencies: [
     .package(url: "https://github.com/skiptools/skip.git", from: "1.0.0"),
-    .package(url: "https://github.com/bitcoindevkit/bdk-swift.git", from: "2.3.0"),
+    .package(url: "https://github.com/bitcoindevkit/bdk-swift.git", exact: "3.2.0"),
 ],
 targets: [
     .target(
@@ -423,7 +423,7 @@ UI-level flows come later via **`skip-ui-automation`** (`skip app launch` + Maes
 
 ## 12. Future (design for, don't build)
 
-- **BIP300/301 deposits & withdrawals** — the actual eCash differentiator. Deposits are **built but not proven on-chain** (`WalletEngine.depositToSidechain`, a rebuild-until-ordered loop around bdk-ffi 2.3's missing `TxOrdering` — `docs/sidechain-deposits.md`, `docs/bdk-upgrade.md`); Thunder withdrawals to the mainchain work (`ThunderService.withdrawToMainchain`). Long term, do the construction **once in Rust** (extend `bdk-ffi` or a sibling crate) and regenerate Swift + Kotlin bindings together, so the consensus-sensitive code isn't duplicated.
+- **BIP300/301 deposits & withdrawals** — the actual eCash differentiator. Deposits are **built but not proven on-chain** (`WalletEngine.depositToSidechain`, one build with `TxOrdering.untouched` since the bdk 3.2 upgrade — `docs/sidechain-deposits.md`); Thunder withdrawals to the mainchain work (`ThunderService.withdrawToMainchain`). Long term, do the construction **once in Rust** (extend `bdk-ffi` or a sibling crate) and regenerate Swift + Kotlin bindings together, so the consensus-sensitive code isn't duplicated.
 - Multisig (BDK supports it via descriptors), watch-only, PSBT import/export, sidechain selector UI, address labeling/coin control, fiat rates.
 - **Seed-container model — phase 1 BUILT 2026-11-05 on branch `seed-container` (`docs/seed-container-model.md`):** a wallet is the seed and the user switches network (eCash mainnet / Bitcoin / L2L Signet, sidechains nested) *inside* it; create/import have no pickers. The one-time migration (`WalletMigrationV2Applier`, run from `WalletManager.load`) keeps the legacy `walletId`, merges copies of one seed by master fingerprint with a BDK load-only reopen + balance check per moved store, writes `migration-v2.log.json` (ids only), and **never touches Keychain entries**; remove-wallet deletes a merged copy's orphan entry only if byte-identical to the wallet's own. Phase 2 = script types on demand (Receive address type, bip86 etc.); phase 3 = import auto-discovery. Supersedes the network-switching and copy-to-network designs (those docs removed 2026-11-10); copy-to-network is gone. Bumped to 1.5.0 build 46 on 2026-11-10; the 1.5.0 release notes + the manual upgrade matrix on devices are still open.
 - **Plausible deniability** — BIP39-passphrase hidden wallets (proposed; BDK's `DescriptorSecretKey(…password:)` already supports it). Design + threat model + invariant in `docs/plausible-deniability.md`.

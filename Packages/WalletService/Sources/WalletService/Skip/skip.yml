@@ -19,7 +19,7 @@ build:
   contents:
     - block: 'dependencies'
       contents:
-        # Android BDK binding (mavenCentral). Keep in lock-step with bdk-swift (both 2.3.x).
-        - 'implementation("org.bitcoindevkit:bdk-android:2.3.1")'
+        # Android BDK binding (mavenCentral). Keep in lock-step with bdk-swift (both exactly 3.2.0).
+        - 'implementation("org.bitcoindevkit:bdk-android:3.2.0")'
         # BIP-340 Schnorr for CoinNews authorship (Android side; iOS uses swift-secp256k1/P256K).
         - 'implementation("fr.acinq.secp256k1:secp256k1-kmp-jni-android:0.23.0")'

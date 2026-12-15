@@ -146,7 +146,7 @@ public final class BDKWalletEngineFactory: WalletEngineFactory {
             if wallet.keyType == .wif {
                 // SINGLE-KEY (legacy WIF): ONE public descriptor `pkh(<pubkey>)`, one address, no
                 // separate change branch. Watch-only; the WIF is loaded only to sign (below).
-                let descriptor = try Descriptor(descriptor: wallet.externalDescriptor, network: net)
+                let descriptor = try Descriptor(descriptor: wallet.externalDescriptor, networkKind: BDKSeam.networkKind(net))
                 do {
                     bdkWallet = try Wallet.loadSingle(descriptor: descriptor, persister: persister)
                 } catch {
@@ -161,7 +161,7 @@ public final class BDKWalletEngineFactory: WalletEngineFactory {
                     guard let wif = try loadSecret() else { throw WalletError.keyUnavailable }
                     let signerDesc: Descriptor
                     do {
-                        signerDesc = try Descriptor(descriptor: "pkh(\(wif))", network: net)
+                        signerDesc = try Descriptor(descriptor: "pkh(\(wif))", networkKind: BDKSeam.networkKind(net))
                     } catch {
                         throw WalletError.signingFailed
                     }
@@ -172,8 +172,8 @@ public final class BDKWalletEngineFactory: WalletEngineFactory {
             } else {
                 // HD (mnemonic): WATCH-ONLY from the persisted PUBLIC descriptor strings (no secrets
                 // on the everyday wallet or its on-disk chain store).
-                let externalDescriptor = try Descriptor(descriptor: wallet.externalDescriptor, network: net)
-                let internalDescriptor = try Descriptor(descriptor: wallet.internalDescriptor, network: net)
+                let externalDescriptor = try Descriptor(descriptor: wallet.externalDescriptor, networkKind: BDKSeam.networkKind(net))
+                let internalDescriptor = try Descriptor(descriptor: wallet.internalDescriptor, networkKind: BDKSeam.networkKind(net))
                 do {
                     bdkWallet = try Wallet.load(descriptor: externalDescriptor,
                                                 changeDescriptor: internalDescriptor,
@@ -196,7 +196,7 @@ public final class BDKWalletEngineFactory: WalletEngineFactory {
                     } catch {
                         throw WalletError.signingFailed
                     }
-                    let secretKey = DescriptorSecretKey(network: net, mnemonic: mnemonic, password: nil)
+                    let secretKey = DescriptorSecretKey(networkKind: BDKSeam.networkKind(net), mnemonic: mnemonic, password: nil)
                     // MUST match the wallet's chosen script type, or BDK re-derives keys that don't
                     // match the PSBT's BIP32 paths → signing silently fails (§4.2 seam #2).
                     let extPriv = self.descriptorTemplate(wallet.scriptType, secretKey: secretKey,
@@ -205,7 +205,8 @@ public final class BDKWalletEngineFactory: WalletEngineFactory {
                                                           keychain: BDKSeam.internalKeychain(), network: net)
                     let signer = try Wallet(descriptor: extPriv, changeDescriptor: intPriv,
                                             network: net, persister: Persister.newInMemory())
-                    return try signer.sign(psbt: psbt, signOptions: nil)
+                    let options = wallet.scriptType == .bip86 ? BDKSeam.taprootSignOptions() : nil
+                    return try signer.sign(psbt: psbt, signOptions: options)
                 }
             }
 
@@ -313,11 +314,11 @@ public final class BDKWalletEngineFactory: WalletEngineFactory {
             // exactly the signal the migration relies on (invariant I3).
             let wallet: Wallet
             if keyType == .wif {
-                let descriptor = try Descriptor(descriptor: account.externalDescriptor, network: net)
+                let descriptor = try Descriptor(descriptor: account.externalDescriptor, networkKind: BDKSeam.networkKind(net))
                 wallet = try Wallet.loadSingle(descriptor: descriptor, persister: persister)
             } else {
-                let external = try Descriptor(descriptor: account.externalDescriptor, network: net)
-                let change = try Descriptor(descriptor: account.internalDescriptor, network: net)
+                let external = try Descriptor(descriptor: account.externalDescriptor, networkKind: BDKSeam.networkKind(net))
+                let change = try Descriptor(descriptor: account.internalDescriptor, networkKind: BDKSeam.networkKind(net))
                 wallet = try Wallet.load(descriptor: external, changeDescriptor: change, persister: persister)
             }
             return Int64(wallet.balance().total.toSat())
@@ -372,7 +373,7 @@ public final class BDKWalletEngineFactory: WalletEngineFactory {
     private func walletKeys(network: WalletNetwork, mnemonic: Mnemonic,
                             scriptType: ScriptType) throws -> WalletKeys {
         let net = BDKSeam.network(network)
-        let secretKey = DescriptorSecretKey(network: net, mnemonic: mnemonic, password: nil)
+        let secretKey = DescriptorSecretKey(networkKind: BDKSeam.networkKind(net), mnemonic: mnemonic, password: nil)
         let external = descriptorTemplate(scriptType, secretKey: secretKey,
                                           keychain: BDKSeam.externalKeychain(), network: net)
         let change = descriptorTemplate(scriptType, secretKey: secretKey,
@@ -391,10 +392,10 @@ public final class BDKWalletEngineFactory: WalletEngineFactory {
     private func descriptorTemplate(_ scriptType: ScriptType, secretKey: DescriptorSecretKey,
                                     keychain: KeychainKind, network net: Network) -> Descriptor {
         switch scriptType {
-        case .bip44: return Descriptor.newBip44(secretKey: secretKey, keychainKind: keychain, network: net)
-        case .bip49: return Descriptor.newBip49(secretKey: secretKey, keychainKind: keychain, network: net)
-        case .bip84: return Descriptor.newBip84(secretKey: secretKey, keychainKind: keychain, network: net)
-        case .bip86: return Descriptor.newBip86(secretKey: secretKey, keychainKind: keychain, network: net)
+        case .bip44: return Descriptor.newBip44(secretKey: secretKey, keychainKind: keychain, networkKind: BDKSeam.networkKind(net))
+        case .bip49: return Descriptor.newBip49(secretKey: secretKey, keychainKind: keychain, networkKind: BDKSeam.networkKind(net))
+        case .bip84: return Descriptor.newBip84(secretKey: secretKey, keychainKind: keychain, networkKind: BDKSeam.networkKind(net))
+        case .bip86: return Descriptor.newBip86(secretKey: secretKey, keychainKind: keychain, networkKind: BDKSeam.networkKind(net))
         }
     }
 
@@ -409,8 +410,8 @@ public final class BDKWalletEngineFactory: WalletEngineFactory {
         catch { throw WalletError.invalidMnemonic }
         let keys = try walletKeys(network: network, mnemonic: mnemonic, scriptType: scriptType)
         do {
-            let extDesc = try Descriptor(descriptor: keys.externalDescriptor, network: net)
-            let intDesc = try Descriptor(descriptor: keys.internalDescriptor, network: net)
+            let extDesc = try Descriptor(descriptor: keys.externalDescriptor, networkKind: BDKSeam.networkKind(net))
+            let intDesc = try Descriptor(descriptor: keys.internalDescriptor, networkKind: BDKSeam.networkKind(net))
             let wallet = try Wallet(descriptor: extDesc, changeDescriptor: intDesc,
                                     network: net, persister: Persister.newInMemory())
             let info = wallet.peekAddress(keychain: BDKSeam.externalKeychain(), index: UInt32(0))
@@ -432,7 +433,7 @@ public final class BDKWalletEngineFactory: WalletEngineFactory {
         do {
             let secretKey = try DescriptorSecretKey.fromString(privateKey: wif) // validates the WIF
             let publicKey = secretKey.asPublic()                                // strips the secret
-            let descriptor = try Descriptor(descriptor: "pkh(\(publicKey))", network: net)
+            let descriptor = try Descriptor(descriptor: "pkh(\(publicKey))", networkKind: BDKSeam.networkKind(net))
             publicDescriptor = "\(descriptor)"                                  // pkh(<pubkey>) — public only
         } catch {
             throw WalletError.invalidPrivateKey
@@ -446,7 +447,7 @@ public final class BDKWalletEngineFactory: WalletEngineFactory {
         let net = BDKSeam.network(network)
         let keys = try restorePrivateKey(network: network, wif: wif) // throws .invalidPrivateKey
         do {
-            let descriptor = try Descriptor(descriptor: keys.externalDescriptor, network: net)
+            let descriptor = try Descriptor(descriptor: keys.externalDescriptor, networkKind: BDKSeam.networkKind(net))
             let wallet = try Wallet.createSingle(descriptor: descriptor, network: net,
                                                  persister: Persister.newInMemory())
             let info = wallet.peekAddress(keychain: BDKSeam.externalKeychain(), index: UInt32(0))

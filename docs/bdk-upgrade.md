@@ -1,59 +1,76 @@
-# BDK 2.3 → 3.x upgrade
+# BDK upgrades: 2.3.1 → 3.2.0, and the gate for the next one
 
-**Status:** 📋 PLANNED, NOT STARTED — noted 2026-09-29. Do it as its own change (CLAUDE.md §3:
-"BDK is pre-3.0 on an ~8-week cadence — upgrade deliberately, never float").
-
-## Why now
-
-Sidechain deposits need a deposit's OP_RETURN to sit **immediately after** the treasury output.
-bdk-ffi 2.3.1 always shuffles outputs, so `WalletEngine.prepareDeposit` rebuilds until the shuffle
-comes out right (≤32 attempts, rejected builds cancelled; `docs/sidechain-deposits.md` §4a).
-**bdk-ffi 3.0.0 (2026-06-09) exposes `TxBuilder.ordering(TxOrdering)`**, which removes the need
-for that loop. 3.1.0 (2026-09-11) was current when this was written — re-check the latest bdk-ffi
-release before starting.
-
-Also useful in 3.x: foreign UTXOs with an explicit `nSequence`, Electrum client timeout/retry
-parameters, locked-outpoint APIs, and `Wallet.checkpoints`.
+**Status:** ✅ upgraded to **bdk-swift / bdk-android 3.2.0** (bdk_wallet 3.2.1, uniffi 0.31.2) on
+branch `bdk-3.2-upgrade`, 2026-12-14. Golden vectors, WalletService (host + Kotlin) and app suites
+green. **Still open before release:** see the Gate below.
 
 ## Where we're pinned
 
 | | Pin | File |
 |---|---|---|
-| bdk-swift | `.upToNextMinor(from: "2.3.1")` | `Packages/WalletService/Package.swift` |
-| bdk-android | `2.3.1` | `Packages/WalletService/Sources/WalletService/Skip/skip.yml` |
+| bdk-swift | `exact: "3.2.0"` | `Packages/WalletService/Package.swift` |
+| bdk-android | `3.2.0` | `Packages/WalletService/Sources/WalletService/Skip/skip.yml` |
 
-Both must move together (same Rust core; the seam assumes identical APIs on both sides).
+Both move together: same Rust core, and the seam assumes identical APIs on both sides.
 
-## Breaking changes that touch us (bdk-ffi 3.0.0 changelog)
+## How it was proven safe: golden vectors
 
-1. **`DescriptorSecretKey::new` no longer adds a wildcard automatically** (#853). Anything building
-   descriptors from a secret key must add it (`add_wildcard`). **This is the dangerous one:** get it
-   wrong and a restored wallet derives different addresses. Call sites: the sign-on-demand signer
-   in `BDKWalletEngineFactory`, `Descriptors.swift`, custom-derivation import, entropy wallets.
-2. **`Descriptor` and `DescriptorSecretKey` constructors take a `NetworkKind`** instead of a
-   `Network` (#986). Mechanical, but it runs through `BDKSeam.network` and every descriptor build.
-3. **bdk_wallet 3.0 persistence.** Check what a 2.x SQLite store looks like when 3.x opens it.
-   `Persister::get_pre_v1_wallet_keychains` exists for *pre-v1* migration, which suggests schema
-   care. Existing users' chain data must load, or at worst rebuild by a rescan; never a changed
-   wallet.
-4. uniffi 0.30: regenerate and re-check the Kotlin side's signatures (unsigned-type mangling on the
-   bridge, `List`/`Map` conversions, `Input`'s constructor used by `treasuryPsbtInput` via
-   `SKIP REPLACE`).
+`BDKUpgradeGoldenTests` (host only, real BDK) records everything a user's money depends on, as text,
+and compares it exactly against a recording made under the previous version:
 
-## Gate (all green before merging)
+- every public descriptor and the first five receive and change addresses a seed derives, for two
+  seeds (12 and 24 words) × eCash mainnet, betanet, Bitcoin, Signet × BIP44/49/84/86;
+- entropy-grid wallets (phrase and descriptors), four WIF keys, and the CoinNews identity key;
+- a signed spend per script type (and WIF compressed/uncompressed) through the engine's real build
+  and the factory's real sign-on-demand signer: lock time, sequences, version, fee, vsize, outputs,
+  and that folding the signed spend back into the wallet (`applyBroadcast`) is accepted;
+- a chain-data store **written by 2.3.1** (`Fixtures/bdk-2.3.1-store/`), opened through the app's own
+  `engine(for:)` path: balance, pending and unconfirmed shares, next unused address, UTXOs, history.
 
-- `BDKWalletEngineTests` spec vectors: BIP84 mainnet addresses, pinned signet vectors, WIF
-  import vectors. **These are the proof that derivation didn't move.**
-- Persistence round-trip across the upgrade: a store written by 2.3.1 opens under 3.x with the
-  same addresses, balance and history.
-- `DepositEngineTests`, with the ordering loop replaced by `.ordering(.untouched)` and the shape
-  check kept.
-- Full WalletService suite under Robolectric, the app suite, and `skip export` for Android.
-- A real send on eCash mainnet (or L2L Signet) from an existing (pre-upgrade) wallet on both iOS and
-  Android. (Was "on betanet" — betanet was retired from the picker 2026-10-30.)
+Expected values: `Packages/WalletService/Tests/WalletServiceTests/Fixtures/bdk-golden.json` (593
+values, recorded under 2.3.1). The only version-dependent line lives in `BDKGoldenShim.swift`.
 
-## After
+**For the next upgrade:** record under the current version first (`BDK_GOLDEN_RECORD=<dir>`, see the
+test's header), bump, compare. A difference is a stop, not a re-record. Re-record only once a
+difference is understood and intended, and say why in this file.
 
-Delete the loop in `WalletEngine.prepareDeposit` and `depositOrderingAttempts`; keep
-`Drivechain.isValidDeposit` on the unsigned and signed transaction. Update CLAUDE.md §3's version
-table and the `bdk-swift 2.3.1 API map` memory.
+## What changed for us in 3.x
+
+1. **`Descriptor` and `DescriptorSecretKey` take a `NetworkKind`** (bdk-ffi #986). All of ours go
+   through `BDKSeam.networkKind(_:)`, which derives it from the BDK `Network` (mainnet and eCash →
+   main, Signet → test), so a wallet's descriptors and its `Wallet` can't disagree. `Wallet`,
+   `Address` and the rest still take a `Network`.
+2. **`DescriptorSecretKey::new` no longer adds a wildcard** (#853). Harmless for us, as the golden
+   vectors prove: the BIP templates add their own `/0/*` and `/1/*`, and `CoinNewsIdentity` derives a
+   path and reads the key's bytes, which no wildcard affects.
+3. **`Wallet.cancelTx` was removed** (bdk_wallet #393). Only the deposit retry loop used it. The loop
+   is gone: `buildDepositPsbt` sets **`TxOrdering.untouched`** (new in 3.0) and deposits build once
+   (`docs/sidechain-deposits.md` §4a).
+4. **Taproot signing needed a fix (caught by the golden test).** bdk_wallet 3.2.1 checks each input's
+   amount against the parent transaction held in the *signing* wallet. Our signer is a transient
+   in-memory wallet with no history (sign-on-demand), so every BIP86 send failed with
+   `MissingNonWitnessUtxo`. The factory's signer now sets `trustWitnessUtxo` for BIP86 wallets only
+   (`BDKSeam.taprootSignOptions()`), which is what 2.3.1 did. It's safe there because the PSBT is our
+   own watch-only wallet's, and a BIP341 signature commits to every input's amount and script. Other
+   script types keep BDK's full default check; their PSBTs carry `non_witness_utxo`.
+5. **`applyUnconfirmedTxs` now verifies the signatures of a transaction's wallet-owned inputs** and
+   drops one that fails (bdk_wallet 3.2.1, forged-transaction protection). Our real path folds in
+   signed transactions, and the golden test confirms they're accepted. Two test fixtures that folded
+   in *unsigned* hand-made spends now sign them (`OwnChangeBalanceTests`, `UnconfirmedSpendTests`).
+6. **Persistence:** bdk_wallet 3.0 adds a `bdk_wallet_locked_outpoints` table by a backwards-compatible
+   migration. A 2.3.1 store opens and reads back identically (golden test). There is no going back:
+   once 3.x writes a store, 2.3.1 has not been tested against it, so don't ship a downgrade.
+
+Also new and unused so far: `Wallet.signWithSigners` and `Psbt.sign` (bdk_wallet 3.2 deprecates the
+wallet-owned signing we use; it still works), Electrum/Esplora client timeouts, locked outpoints,
+`Wallet.checkpoints`, `TxBuilder.coinSelection`, Kyoto (CBF) fixes.
+
+## Gate (all green before merging an upgrade)
+
+- [x] `BDKUpgradeGoldenTests`: every value identical to the previous version.
+- [x] Full WalletService suite: host and the Kotlin/Robolectric pass (`XCSkipTests`), which compiles
+      the transpiled engine against the new bdk-android.
+- [x] App suite (626 tests, the gitignored `AppTestsTmp` scheme under xcodebuild).
+- [x] `skip export --release` for Android (release APK + AAB, arm64, `libbdkffi.so` from bdk-android 3.2.0).
+- [ ] A real send from an existing (pre-upgrade) wallet on iOS and Android, on eCash mainnet or
+      L2L Signet, after installing the upgraded build over the old one (never a fresh install).

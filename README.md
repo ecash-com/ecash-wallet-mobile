@@ -33,7 +33,7 @@ take it under consideration. Bug reports are appreciated too.
 | Layer | Choice |
 |---|---|
 | Language / UI | Swift 6 · SwiftUI → Compose (Skip) |
-| Wallet engine | BDK 2.3.x (`bdk-swift` on iOS, `bdk-android` on Android) |
+| Wallet engine | BDK 3.2.0 (`bdk-swift` on iOS, `bdk-android` on Android) |
 | Secure storage | SkipKeychain (iOS Keychain / Android Keystore) — mnemonics only |
 | Local storage | BDK-owned SQLite (chain data) + JSON wallet-list metadata (no SkipSQL) |
 | Min OS | iOS 26+ · Android 9+ (API 28) |

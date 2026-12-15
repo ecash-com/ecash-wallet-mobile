@@ -142,7 +142,7 @@ public final class WalletEngine: WalletEngineProtocol {
     private let backend: WalletBackend
     /// Signs a PSBT on demand by materializing the secret key transiently (factory-supplied).
     /// Returns whether the PSBT is finalized. The only path that touches private key material.
-    private let signPsbt: (Psbt) throws -> Bool
+    let signPsbt: (Psbt) throws -> Bool   // internal (not private) only so tests can sign with the REAL sign-on-demand path
 
     /// Internal: only the factory (same module) builds this; the app sees `WalletEngineProtocol`.
     /// Kept non-public so the bridge never sees the BDK-typed parameters. (Can't be `public` anyway —
@@ -539,7 +539,7 @@ public final class WalletEngine: WalletEngineProtocol {
     /// (type inferred — no module-qualified typealias needed). Our Amount is signed Int64; BDK's
     /// fromSat takes UInt64 (negative is impossible here — an Amount is never constructed negative,
     /// and the conversion traps loudly if it were).
-    private func buildSend(to script: Script, amount: Amount, feeRate: FeeRate) throws -> Psbt {
+    func buildSend(to script: Script, amount: Amount, feeRate: FeeRate) throws -> Psbt {
         try buildPreferringConfirmed { excluded in
             #if SKIP
             let bdkAmount = org.bitcoindevkit.Amount.fromSat(satoshi: UInt64(amount.sats))
@@ -917,12 +917,6 @@ public final class WalletEngine: WalletEngineProtocol {
 
     // MARK: - Sidechain deposits (BIP300 M5)
 
-    /// How many times to rebuild a deposit looking for a valid output order. bdk-ffi 2.3.1 can't
-    /// set `TxOrdering` (outputs are shuffled), so the OP_RETURN lands right after the treasury in
-    /// 1 build of 3 with change, 1 of 2 without. 32 attempts → failure odds below one in a million.
-    /// Drop this loop once bdk-ffi exposes ordering (`docs/sidechain-deposits.md` §4a).
-    static let depositOrderingAttempts = 32
-
     public func depositToSidechain(slot: Int32, address: String, amount: Amount, feeRate: FeeRate,
                                    treasuryTxid: String?, treasuryVout: Int32, treasuryValueSats: Int64) throws -> WalletTx {
         // The treasury's previous transaction comes from THIS wallet's own backend, never from the
@@ -965,7 +959,7 @@ public final class WalletEngine: WalletEngineProtocol {
 
     /// Everything about a deposit that doesn't need the network: check the inputs, verify the
     /// treasury's previous transaction really holds this slot's treasury at the claimed value, and
-    /// build until the outputs come out in a valid order. Separate from the fetch and the broadcast
+    /// build it with the outputs in deposit order. Separate from the fetch and the broadcast
     /// so a real-BDK test can drive it with a fake treasury (`DepositEngineTests`).
     func prepareDeposit(slot: Int32, address: String, amount: Amount, feeRate: FeeRate,
                         previousTreasury: Transaction?, treasuryTxid: String?, treasuryVout: Int32,
@@ -1013,34 +1007,29 @@ public final class WalletEngine: WalletEngineProtocol {
         }
         let newTreasurySats = treasuryValueSats + amount.sats
 
-        // 3. Build, keeping only a build whose outputs are in a valid order (see
-        //    `depositOrderingAttempts`). A rejected build is cancelled so it doesn't burn a change
-        //    address: enough burnt ones would push the real change past a restore's gap limit.
-        var attempt = 0
-        while attempt < WalletEngine.depositOrderingAttempts {
-            attempt += 1
-            let psbt: Psbt
-            do {
-                psbt = try buildDepositPsbt(treasuryScript: treasuryScriptBytes, treasurySats: newTreasurySats,
-                                            addressBytes: addressBytes, feeRate: feeRate,
-                                            treasuryOutpoint: treasuryOutpoint, treasuryInput: treasuryInput)
-            } catch let e as WalletError {
-                throw e
-            } catch {
-                throw WalletError.mapping(rawDescription: "\(error)")
-            }
-            let unsigned: Transaction
-            do {
-                unsigned = try psbt.extractTx()
-            } catch {
-                throw WalletError.depositShapeInvalid
-            }
-            let prepared = PreparedDeposit(psbt: psbt, opcode: opcode, slot: slot, address: address,
-                                           treasurySats: newTreasurySats, treasuryKey: treasuryKey)
-            if isExpectedDeposit(unsigned, prepared) { return prepared }
-            wallet.cancelTx(tx: unsigned)
+        // 3. Build once, with outputs in the order they were added (`buildDepositPsbt` sets
+        //    `TxOrdering.untouched`): the treasury, then the address OP_RETURN, then change. The
+        //    shape check stays as the guard; a build that fails it is refused, never retried.
+        let psbt: Psbt
+        do {
+            psbt = try buildDepositPsbt(treasuryScript: treasuryScriptBytes, treasurySats: newTreasurySats,
+                                        addressBytes: addressBytes, feeRate: feeRate,
+                                        treasuryOutpoint: treasuryOutpoint, treasuryInput: treasuryInput)
+        } catch let e as WalletError {
+            throw e
+        } catch {
+            throw WalletError.mapping(rawDescription: "\(error)")
         }
-        throw WalletError.depositShapeInvalid
+        let unsigned: Transaction
+        do {
+            unsigned = try psbt.extractTx()
+        } catch {
+            throw WalletError.depositShapeInvalid
+        }
+        let prepared = PreparedDeposit(psbt: psbt, opcode: opcode, slot: slot, address: address,
+                                       treasurySats: newTreasurySats, treasuryKey: treasuryKey)
+        guard isExpectedDeposit(unsigned, prepared) else { throw WalletError.depositShapeInvalid }
+        return prepared
     }
 
     private func buildDepositPsbt(treasuryScript: Data, treasurySats: Int64, addressBytes: Data, feeRate: FeeRate,
@@ -1079,6 +1068,13 @@ public final class WalletEngine: WalletEngineProtocol {
             builder = try builder.addForeignUtxo(outpoint: outpoint, psbtInput: input,
                                                  satisfactionWeight: UInt64(0))
         }
+        // Outputs exactly as added — a deposit's OP_RETURN must sit right after the treasury, and
+        // BDK's default shuffles them (`docs/sidechain-deposits.md` §4a).
+        #if SKIP
+        builder = builder.ordering(ordering: TxOrdering.UNTOUCHED)
+        #else
+        builder = builder.ordering(ordering: TxOrdering.untouched)
+        #endif
         builder = applyingReplayProtection(builder)
         return try builder.finish(wallet: wallet)
     }

@@ -53,6 +53,38 @@ public enum BDKSeam {
         #endif
     }
 
+    /// The key-encoding kind (`xprv`/`xpub` vs `tprv`/`tpub`) that bdk-ffi 3.x's `Descriptor` and
+    /// `DescriptorSecretKey` constructors take instead of a `Network`. Takes the BDK `Network` that
+    /// `network(_:)` produced, never a `WalletNetwork`, so a wallet's descriptors and its BDK
+    /// `Wallet` can't disagree: Bitcoin mainnet (and eCash, which BDK sees as mainnet) → main;
+    /// Signet → test. This is the same xprv/tprv split 2.3.1 made from the `Network` internally.
+    public static func networkKind(_ net: Network) -> NetworkKind {
+        #if SKIP
+        return net == Network.BITCOIN ? NetworkKind.MAIN : NetworkKind.TEST
+        #else
+        return net == Network.bitcoin ? NetworkKind.main : NetworkKind.test
+        #endif
+    }
+
+    /// Sign options for a TAPROOT (bip86) wallet's sign-on-demand signer.
+    ///
+    /// bdk_wallet 3.2.1 started checking every input's amount against the parent transaction held
+    /// in the SIGNING wallet before it signs. Our signer is a transient in-memory wallet with no
+    /// history (sign-on-demand, §7), so it holds no parents, and for taproot inputs (which carry only
+    /// a `witness_utxo`) the check failed every send: `MissingNonWitnessUtxo` — a bip86 wallet could
+    /// no longer spend. Caught by `BDKUpgradeGoldenTests`.
+    ///
+    /// Trusting `witness_utxo` here is what 2.3.1 did, and it is safe for these inputs: the PSBT is
+    /// built by our own watch-only wallet from its own synced graph, and a BIP341 signature
+    /// (SIGHASH_DEFAULT, never ANYONECANPAY here) commits to every input's amount and scriptPubKey,
+    /// so a wrong `witness_utxo` yields an invalid signature, not an overpaid fee. Every other field
+    /// keeps BDK's default. Other script types keep the full default check (`signOptions: nil`):
+    /// their PSBTs carry `non_witness_utxo`, which the signer verifies directly.
+    public static func taprootSignOptions() -> SignOptions {
+        return SignOptions(trustWitnessUtxo: true, assumeHeight: nil, allowAllSighashes: false,
+                           tryFinalize: true, signWithTapInternalKey: true, allowGrinding: true)
+    }
+
     public static func wordCount(_ wordCount: Int) -> WordCount {
         #if SKIP
         return wordCount == 24 ? WordCount.WORDS24 : WordCount.WORDS12
