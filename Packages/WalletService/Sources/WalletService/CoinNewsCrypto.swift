@@ -103,11 +103,8 @@ public enum CoinNewsCrypto {
     public static func schnorrSign(message32: Data, privateKey: Data, auxRand: Data) throws -> Data {
         #if !SKIP
         let key = try P256K.Schnorr.PrivateKey(dataRepresentation: privateKey)
-        var message = [UInt8](message32)
-        var aux = [UInt8](auxRand)
-        let signature = try aux.withUnsafeMutableBytes { (auxPtr: UnsafeMutableRawBufferPointer) in
-            try key.signature(message: &message, auxiliaryRand: auxPtr.baseAddress, strict: true)
-        }
+        // Both are checked to be exactly 32 bytes (secp256k1Error.incorrectParameterSize otherwise).
+        let signature = try key.signature(message: [UInt8](message32), auxiliaryRand: [UInt8](auxRand))
         return signature.dataRepresentation
         #else
         let sig = fr.acinq.secp256k1.Secp256k1.signSchnorr(message32.platformValue, privateKey.platformValue, auxRand.platformValue)
@@ -119,9 +116,8 @@ public enum CoinNewsCrypto {
     public static func schnorrVerify(signature: Data, message32: Data, xonlyPublicKey: Data) -> Bool {
         #if !SKIP
         guard let sig = try? P256K.Schnorr.SchnorrSignature(dataRepresentation: signature) else { return false }
-        let xonly = P256K.Schnorr.XonlyKey(dataRepresentation: [UInt8](xonlyPublicKey))
-        var message = [UInt8](message32)
-        return xonly.isValid(sig, for: &message)
+        guard let xonly = try? P256K.Schnorr.XonlyKey(dataRepresentation: [UInt8](xonlyPublicKey)) else { return false }
+        return xonly.isValid(sig, for: [UInt8](message32))
         #else
         return fr.acinq.secp256k1.Secp256k1.verifySchnorr(signature.platformValue, message32.platformValue, xonlyPublicKey.platformValue)
         #endif

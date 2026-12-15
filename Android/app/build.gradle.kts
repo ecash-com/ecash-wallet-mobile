@@ -5,7 +5,7 @@ plugins {
     alias(libs.plugins.android.application)
     id("skip-build-plugin")
     // Firebase (SkipFirebaseMessaging) — processes Android/app/google-services.json into FCM config.
-    id("com.google.gms.google-services") version "4.4.4" apply true
+    id("com.google.gms.google-services") version "4.6.0" apply true
 }
 
 skip {
@@ -112,7 +112,7 @@ android {
 // least 0x4000 (llvm-readelf -l).
 dependencies {
     constraints {
-        implementation("androidx.camera:camera-core:1.6.1") {
+        implementation("androidx.camera:camera-core:1.7.0") {
             because("16 KB page alignment required by Google Play (targetSdk 36)")
         }
     }

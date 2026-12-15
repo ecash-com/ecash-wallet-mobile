@@ -72,5 +72,10 @@ wallet-owned signing we use; it still works), Electrum/Esplora client timeouts, 
       the transpiled engine against the new bdk-android.
 - [x] App suite (626 tests, the gitignored `AppTestsTmp` scheme under xcodebuild).
 - [x] `skip export --release` for Android (release APK + AAB, arm64, `libbdkffi.so` from bdk-android 3.2.0).
+- [ ] **Every `lib/*/*.so` in the release APK is 16 KB aligned** (Google Play requirement): unzip the
+      APK and check each LOAD `p_align` ≥ `0x4000` with `llvm-readelf -lW`. **bdk-android 3.2.0 FAILS
+      this** (`libbdkffi.so` is `0x1000` on every ABI; 2.2.0–3.1.1 were `0x4000`): upstream regression
+      bdk-ffi #1172, fixed in source 2026-12-14 but not yet released. Don't upload an Android build to
+      Play until a fixed bdk-android is out and this check passes. iOS is unaffected.
 - [ ] A real send from an existing (pre-upgrade) wallet on iOS and Android, on eCash mainnet or
       L2L Signet, after installing the upgraded build over the old one (never a fresh install).

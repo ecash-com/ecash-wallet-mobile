@@ -11,7 +11,9 @@ import Testing
 /// endpoint, which never 404s — it answers from the spend index and reports `{"spent":false}` for
 /// txids it has never seen. Every eCash-only coin was therefore classified as still shared with
 /// Bitcoin, including the fresh output a split had just created, so the nudge never cleared.
-@Suite struct SplitCheckTests {
+// Serialized: SplitCheckStore keeps every wallet's results in ONE UserDefaults value and updates it
+// read-modify-write, so tests running in parallel lost each other's writes (flaky rekey test).
+@Suite(.serialized) struct SplitCheckTests {
 
     @Test func bitcoinNeverSawItSoItCannotReplay() {
         #expect(SplitCheckService.verdict(txExistsOnBitcoin: false, spent: nil) == .chainSpecific)

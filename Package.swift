@@ -13,7 +13,7 @@ let package = Package(
         .library(name: "ECashWalletMobile", type: .dynamic, targets: ["ECashWalletMobile"]),
     ],
     dependencies: [
-        .package(url: "https://source.skip.tools/skip.git", from: "1.9.11"),
+        .package(url: "https://source.skip.tools/skip.git", from: "1.9.26"),
         .package(url: "https://source.skip.tools/skip-fuse-ui.git", from: "1.0.0"),
         // Pure-Swift QR generator (no platform deps) — compiles natively for both iOS and Android
         // via Fuse, so the receive QR renders identically with no `#if`. (SkipQRCode is scan-only,
@@ -27,8 +27,8 @@ let package = Package(
         .package(url: "https://github.com/skiptools/skip-firebase.git", "0.0.0"..<"2.0.0"),
         // Apple's open-source Crypto (the CryptoKit API; BoringSSL-backed off-Apple) — ed25519 via
         // Curve25519.Signing, for the future Thunder sidechain (ed25519 keys/sigs; docs/thunder-*).
-        // Builds for both platforms under Fuse (verified). (Range capped <4.0.0 to match SwiftBlake3.)
-        .package(url: "https://github.com/apple/swift-crypto.git", "3.0.0"..<"4.0.0"),
+        // Builds for both platforms under Fuse (verified). (Range kept in step with SwiftBlake3's.)
+        .package(url: "https://github.com/apple/swift-crypto.git", "5.2.0"..<"6.0.0"),
         // BLAKE3 (official C impl wrapped in Swift) — Thunder hashes ed25519 pubkeys to addresses with
         // it. VENDORED (Packages/SwiftBlake3) rather than the upstream github package: upstream's
         // `blake3_neon.c` gates on `__ARM_NEON__` (undefined on Android aarch64 clang) while the

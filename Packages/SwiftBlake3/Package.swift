@@ -8,7 +8,7 @@ let dependencies: [Package.Dependency] = []
 let packageDependencies: [Target.Dependency] = []
 #else
 let dependencies: [Package.Dependency] = [
-    .package(url: "https://github.com/apple/swift-crypto.git", "1.0.0" ..< "4.0.0"),
+    .package(url: "https://github.com/apple/swift-crypto.git", "1.0.0" ..< "6.0.0"),
 ]
 let packageDependencies: [Target.Dependency] = [
     "blake3-c",

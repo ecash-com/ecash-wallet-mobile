@@ -18,7 +18,7 @@ let package = Package(
         .library(name: "WalletService", type: .dynamic, targets: ["WalletService"]),
     ],
     dependencies: [
-        .package(url: "https://source.skip.tools/skip.git", from: "1.9.11"),
+        .package(url: "https://source.skip.tools/skip.git", from: "1.9.26"),
         .package(url: "https://source.skip.tools/skip-foundation.git", from: "1.0.0"),
         // Secure storage (mnemonics) — iOS Keychain / Android Keystore.
         .package(url: "https://source.skip.tools/skip-keychain.git", "0.0.0"..<"2.0.0"),
@@ -28,7 +28,7 @@ let package = Package(
         .package(url: "https://github.com/bitcoindevkit/bdk-swift.git", exact: "3.2.0"),
         // BIP-340 Schnorr for CoinNews authorship (iOS/macOS only — Android uses
         // fr.acinq.secp256k1 via Skip/skip.yml). Product `P256K`; `schnorrsig` is a default trait.
-        .package(url: "https://github.com/21-DOT-DEV/swift-secp256k1.git", .upToNextMinor(from: "0.23.2")),
+        .package(url: "https://github.com/21-DOT-DEV/swift-secp256k1.git", .upToNextMinor(from: "0.25.1")),
     ],
     targets: [
         .target(name: "WalletService", dependencies: [
