@@ -29,8 +29,8 @@ address, without spending anything. The verifier needs only three strings — **
 BIP-322 is marked *Complete* but adoption is uneven: Bitcoin Core merged only basic support
 (PR #24058), btcd has full support, Sparrow signs/verifies it, many wallets still don't. The BDK
 ecosystem has two young crates — `bdk_bip322` 0.1.0 (published 2026-09-23) and the experimental
-`bdk-message-signer` — and **neither is in `bdk-ffi`**, so bdk-swift / bdk-android 2.3.1 expose
-no message signing at all.
+`bdk-message-signer` — and **neither is in `bdk-ffi`**, so bdk-swift / bdk-android expose no
+message signing at all (true of 2.3.1 and of the 3.2.0 we pin now; re-checked 2026-12-15).
 
 ## 2. What BitWindow actually shipped
 

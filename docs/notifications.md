@@ -45,7 +45,7 @@ nothing leaves the device.
     branch.
   - Sketch: `PlatformBridge.requestNotificationPermission()` + `PlatformBridge.showLocalNotification(title:body:)`.
 - **Permissions:** iOS `requestAuthorization`; **Android 13+ (API 33+)** runtime `POST_NOTIFICATIONS`
-  (minSdk 28 / target 36 → declare + prompt).
+  (minSdk 28 / target 37 → declare + prompt).
 - **Timing is the real limitation, not the API.** Foreground / just-opened notifications are
   reliable; firing while the app is closed depends on best-effort background sync
   (`BGProcessingTask` / `WorkManager`), same mobile constraint as the churn scheduler in

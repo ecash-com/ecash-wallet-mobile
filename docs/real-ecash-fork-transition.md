@@ -1,6 +1,6 @@
 # Moving to the real eCash fork
 
-**Status:** 🟢 LIVE IN CONFIG 2026-10-26 — the remote config publishes the real fork as id **`ecash`** (served from **`https://dev.ecash.com/config`** since 2026-11-09, `drivechain.dev/config` before; same schema, but the eCash.com config lists only `ecash` + `betanet`, so Bitcoin / Signet keep their last-applied or bundled endpoints)
+**Status:** 🟢 LIVE IN CONFIG 2026-10-26 — the remote config publishes the real fork as id **`ecash`** (served from **`https://dev.ecash.com/config`** since 2026-11-09, `drivechain.dev/config` before; same schema; it lists `ecash`, `signet` and `betanet` (checked 2026-12-15 — at the move it listed only `ecash` + `betanet`), so Bitcoin keeps its last-applied or bundled endpoints)
 (not the staged `ecash-mainnet`; 1.4.4 only knew the staged spelling, 1.4.5 maps both). `WalletNetwork.ecashMainnet`
 was added 2026-10-22, gated on the remote config (below). Alphanet retired from the pickers 2026-10-26. Written 2026-09-29 ahead of the real fork. Alphanet and betanet are test generations;
 **betanet keeps running beside the real fork** (Jake, 2026-10-22) and its case is never repurposed.
@@ -20,8 +20,8 @@ Read from the node (github.com/ecash-com/bitcoin master) and from L2L's catalog 
 | `OP_DRIVECHAIN` = **NOP8 (0xb7)** | `Drivechain.opcode` | node `script.h` |
 | magic `eca5dcb7`, HRP `bc`, prefixes = Bitcoin | BDK `Network.bitcoin`, coin-type `0'`, ECX/szat | node `chainparams.cpp` |
 | chip = the eCash brand **amber**; alphanet moved to **slate** | `NetworkChipStyle`, `netEcashLegacy` colorset | design (amber now means real ECX) |
-| real money: `isMainnet == true` | extra send confirm + warnings ("Real eCash") | §2 |
-| bundled endpoints `esplora.ecash.ninja` / `explorer.ecash.ninja` / `seed.ecash.eu.com/enforcer` | offline fallback until the config lands — Esplora + explorer match the `ecash` entry the config published 2026-10-26 and are live (`NetworkRegistry.swift:~140-152`); the enforcer URL's reachability is still unverified | config overrides them |
+| real money: `isMainnet == true` | its own chip; one confirm through review + device auth, like every network (the extra mainnet send alert and "Real eCash" warnings were dropped 2026-11-10) | §2 |
+| bundled endpoints `esplora.ecash.ninja` / `explorer.ecash.ninja` / `seed.ecash.eu.com/enforcer` | offline fallback until the config lands — Esplora + explorer match the `ecash` entry the config published 2026-10-26 and are live (`NetworkRegistry.swift:~140-152`); the enforcer is live and the config publishes it too (checked 2026-12-15) | config overrides them |
 
 **The two gates (`EcashMainnetLaunch`, WalletService):**
 1. **Offered** — since 1.4.6 build 44 (2026-10-29) **compiled on** (`EcashMainnetLaunch.offeredInThisBuild`):
@@ -117,7 +117,7 @@ exhaustive `switch` on purpose:
 | `WalletNetwork.selectable` | add; decide whether alphanet/betanet stay creatable | product |
 | `WalletNetwork.currentEcash` | point at the new case, so new wallets, imports and claims go to real ECX | the switch-over itself |
 | `Drivechain.opcode(for:)` (WalletService) | ✅ **NOP8 (`0xb7`)** — read from ecash-com/bitcoin `script.h` (`OP_DRIVECHAIN = OP_NOP8`) 2026-10-21, wired in `Drivechain.swift:~31`. (Was: NOP5 or NOP8, undecided upstream; a wrong byte makes deposits anyone-can-spend) | node `script.h` |
-| `EnforcerEndpointRegistry` | `https://seed.ecash.eu.com/enforcer` is BitWindow's default for real ECX (not live as of 2026-09-29) | config `services.enforcer.url` |
+| `EnforcerEndpointRegistry` | `https://seed.ecash.eu.com/enforcer` is BitWindow's default for real ECX (not live as of 2026-09-29; live and published in the config, checked 2026-12-15) | config `services.enforcer` |
 | `CoinNewsAvailability` / `CoinNewsEndpointRegistry` | real-fork CoinNews indexer? | config |
 | `FaucetRegistry` | **nil**: no faucet on real money | settled |
 | `PriceProviderRegistry` | ✅ eCash.com price API `dev.ecash.com/price` (keyless, USD, volume-weighted), 2026-11-09 — was the wECX Orca pool via GeckoTerminal 2026-11-05 | done |
@@ -129,7 +129,8 @@ exhaustive `switch` on purpose:
 ## 2. Real money: treat it like Bitcoin mainnet
 
 Golden Rules §4/§6 already require this for Bitcoin; the real fork gets the same treatment:
-- The extra send confirmation and real-money warnings that `.bitcoin` has.
+- ~~The extra send confirmation and real-money warnings that `.bitcoin` has.~~ Dropped 2026-11-10 for
+  every network: one confirm through the review + device-auth gate.
 - **Never** auto-select it for anything irreversible.
 - Its own unmistakable chip colour (above).
 - Sidechain deposits on it: the full shape validator and on-chain proof
@@ -145,7 +146,9 @@ What already carries over, and what doesn't:
   labels a real-fork deposit.
 - ⚠️ **The opcode** (above) is the one value that must be confirmed, not inferred.
 - ⚠️ **Hosted enforcer:** confirm L2L will run a public one for the real fork (the betanet one is
-  what BitWindow's light mode uses) and whether it's rate-limited for mobile clients.
+  what BitWindow's light mode uses) and whether it's rate-limited for mobile clients. *(Checked
+  2026-12-15: `seed.ecash.eu.com/enforcer` answers and the config publishes it; the public /
+  rate-limit commitment and the `activationHeight` check below are still open.)*
 - ⚠️ **Alphanet's host already serves betanet's data** (`docs/sidechain-deposits.md` §3). Check that
   the real fork's host serves the real fork on day one (`GetChainInfo.activationHeight` must equal
   the real fork height). That's a quick curl, and it's worth making an automated check.
@@ -195,6 +198,9 @@ same index-0 address the user already holds on eCash mainnet.
 
 ## 5. Order of operations
 
+(history, as of 2026-09-29 — steps 1–3 are done; the Dashboard moved to mainnet by its bundled
+default in 1.4.6 build 44, not by a config `dashboard` block, `docs/dashboard-plan.md` §11)
+
 1. **Now:** §0, the config remap fix, released well before the fork so it's installed.
 2. **When L2L publishes parameters** (id, backends, fork height, opcode, enforcer URL): add the case
    (§1), wire everything the compiler flags, and keep it **not selectable** and **not
@@ -215,6 +221,7 @@ same index-0 address the user already holds on eCash mainnet.
 3. ~~Fork height: 964,000 (CLAUDE.md §1), or has it moved?~~ Answered: 973,728 (node `consensus.EcashHeight`).
 4. ~~The nLockTime replay-protection marker.~~ Decided: `499_999_998` (one below the test forks).
 5. Hosted enforcer, Esplora, Electrum, explorer and CoinNews URLs; is the enforcer public for
-   mobile use?
+   mobile use? *(Partly answered, checked 2026-12-15: the config publishes the enforcer and
+   Esplora/Electrum backends for `ecash`; `coinnews.url` is null; mobile-use commitment still open.)*
 6. ~~Real-fork Thunder~~ — resolved 2026-11-10: index at `seed.ecash.eu.com/thunder`; addresses and keys are identical to betanet Thunder's (same slot-9 derivation, no network in the path).
 7. When are alphanet and betanet shut down?

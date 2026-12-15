@@ -5,13 +5,14 @@
 > preview, honored in BOTH the derive and sign seams (§4.2), persisted (§4.3), with per-type
 > derivation-vector tests (§6). **Remaining:** account index ≠ 0 (manual descriptor strings, §4.1 —
 > the field is already persisted, dormant), the multi-path recovery scan (§8 phase 2 — now phase 3 of `docs/seed-container-model.md`
-> §8), a real-BDK import→sign→broadcast-per-type gate (§6, needs coins), and the read-only
-> derivation display in wallet detail (§9). Original design below (Option A); keep current per CLAUDE.md.
+> §8), a real-BDK import→sign→broadcast-per-type gate (§6, needs coins), and a script-type · account
+> line in Settings / wallet detail (§9) — the derivation *path* itself is already shown on Receive and
+> in tx detail (`WalletDerivationPath`). Original design below (Option A); keep current per CLAUDE.md.
 >
 > **2026-11-10:** import has no network picker any more — a wallet is a seed that opens on eCash
 > mainnet and switches networks inside it (`docs/seed-container-model.md`), and the chosen script type
 > applies to every account the import derives. This does not fix BitWindow imports — that's a
-> different seed, not a different path (`docs/bitwindow-import.md`).
+> different seed, not a different path (`docs/archive/bitwindow-import.md`).
 
 ## 1. Why (this is recovery-correctness, not a power-user toy)
 
@@ -76,9 +77,10 @@ Recovery phrase           [ 12/24-word input ]
 
 ### 4.1 Two tiers of effort
 
-BDK 2.3.1 ships `Descriptor.newBip44/49/84/86` and `…Public` variants (verified). Their signatures
-are `(secretKey|publicKey, keychainKind, network)` — **account is fixed at 0', coin-type derives
-from `network`.** So:
+BDK 3.2.0 ships `Descriptor.newBip44/49/84/86` and `…Public` variants (verified; also in 2.3.1). Their
+signatures are `(secretKey|publicKey, keychainKind, networkKind)` (3.x takes a `NetworkKind`, via
+`BDKSeam.networkKind(net)`; 2.3.1 took `network`) — **account is fixed at 0', coin-type derives
+from the network kind.** So:
 
 - **Script type + account 0 → use the BDK templates directly.** Trivial, clean, no string-building.
   This already covers the biggest airdrop case: a BTC seed at `m/8x'/0'/0'` imported onto
@@ -95,8 +97,8 @@ Recommend shipping **script-type first (templates, account 0)**, then adding the
 Derivation is currently hardcoded to `newBip84` in two security-critical places. A custom choice must
 be honored in **both**:
 
-1. **Public descriptor build at import** — `BDKWalletEngineFactory.deriveDescriptors` (uses
-   `newBip84Public`). Feeds the watch-only engine (balance/addresses/receive).
+1. **Public descriptor build at import** — as built `BDKWalletEngineFactory.walletKeys(network:mnemonic:scriptType:)`
+   → `descriptorTemplate` (planned as `deriveDescriptors`, using `newBip84Public`). Feeds the watch-only engine (balance/addresses/receive).
 2. **Sign-on-demand private rebuild** — the `signPsbt` closure (uses `newBip84` again). BDK
    re-derives signing keys from the **PSBT's BIP32 paths**; a BIP84 signer will NOT hold a
    custom-path wallet's keys → build+broadcast succeed but **signing fails**. Classic "receive works,
@@ -157,8 +159,8 @@ Per CLAUDE.md §11, WalletService + signing changes need tests in the same PR:
 
 - UI: `Screens/ImportWalletView.swift`, `ViewModels/ImportViewModel.swift` (advanced disclosure +
   live preview).
-- Engine seam: `Packages/WalletService/…/BDKWalletEngineFactory.swift` (both `deriveDescriptors` and
-  `signPsbt`), `Descriptors.swift` (script-type templates + account paths).
+- Engine seam: `Packages/WalletService/…/BDKWalletEngineFactory.swift` (both `walletKeys`/`descriptorTemplate`
+  — planned as `deriveDescriptors` — and `signPsbt`), `Descriptors.swift` (script-type templates + account paths).
 - Model/API: `Models.swift` (`ManagedWallet` + a `ScriptType` enum), `WalletManager.importWallet`
   (new script-type/account params), possibly `WalletStore` DTO (persist the new fields).
 - Tests: `DescriptorsTests`, `WalletKeysDescriptorTests`, `BDKWalletEngineTests`, `WalletManagerTests`,

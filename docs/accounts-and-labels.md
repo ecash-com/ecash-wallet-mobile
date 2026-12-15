@@ -9,8 +9,10 @@ multi-account-per-seed (savings/checking) and per-key-pair / per-output / per-tx
 
 ## 1. The core fact: BDK does not store semantic metadata
 
-Verified against `bdk_wallet` 2.3 (bdk-swift bindings): **no label / memo / note / metadata / tag /
-BIP-329 API.** BDK owns the consensus + wallet data; everything human/semantic is **app-owned**, in
+Verified against `bdk_wallet` 2.3 and again against bdk-swift 3.2.0 (2026-12-15): **no label / memo /
+note / metadata / tag / BIP-329 API.** (3.x does add wallet-persisted **outpoint locks** —
+`Wallet.lockOutpoint` / `unlockOutpoint` / `listLockedUnspent` — a possible home for the `frozen`
+flag below instead of our own store.) BDK owns the consensus + wallet data; everything human/semantic is **app-owned**, in
 our `WalletStore`.
 
 | BDK owns (its SQLite via `Persister`) | We own (`WalletStore`) |

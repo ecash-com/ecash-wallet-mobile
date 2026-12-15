@@ -1,8 +1,9 @@
 # BDK upgrades: 2.3.1 → 3.2.0, and the gate for the next one
 
-**Status:** ✅ upgraded to **bdk-swift / bdk-android 3.2.0** (bdk_wallet 3.2.1, uniffi 0.31.2) on
-branch `bdk-3.2-upgrade`, 2026-12-14. Golden vectors, WalletService (host + Kotlin) and app suites
-green. **Still open before release:** see the Gate below.
+**Status:** ✅ upgraded to **bdk-swift / bdk-android 3.2.0** (bdk_wallet 3.2.1, uniffi 0.31.2),
+2026-12-14 — merged to `main` (`ff164c7`; dependency follow-up `f909333`) and shipped to TestFlight
+in 1.5.3 (50/51). Golden vectors, WalletService (host + Kotlin) and app suites green. **Still open
+before a Play upload / full release:** see the Gate below.
 
 ## Where we're pinned
 

@@ -104,7 +104,7 @@ is classically chosen for, where the device never holds full spending authority.
 
 Cost asymmetry worth weighing: prompting means touching every signing flow — send, split coins,
 CoinNews publish, CoinNews vote, sidechain deposit (`WalletEngine.depositToSidechain`), Thunder send
-and Thunder withdraw (`ThunderService.swift:~231`, `~269`) — plus their error and cancel paths. Storing stops at import + backup.
+and Thunder withdraw (`ThunderService.swift:~257` `send`, `~300` `withdrawToMainchain`) — plus their error and cancel paths. Storing stops at import + backup.
 
 Also note **Confirm-send is already behind device auth** (`SendViewModel.authorize`). A passphrase
 prompt would land immediately after Face ID / passcode — a second secret to type right after

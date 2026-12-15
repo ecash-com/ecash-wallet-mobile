@@ -95,6 +95,11 @@ eCash has a built-in bulletin board that lives right on the network. Read what p
 
 *(Optional feature — highlight if you want to lead with community.)*
 
+<!-- Copy note (2026-12-15): CoinNews is NOT live on eCash mainnet yet — there is no bundled indexer
+     (`CoinNewsEndpointRegistry`) and the live `dev.ecash.com/config` publishes `coinnews: {url: null}`.
+     Today it works on L2L Signet only. Hold this section, or say "coming to eCash", until an eCash
+     mainnet indexer exists. -->
+
 ---
 
 ## Stay in the loop

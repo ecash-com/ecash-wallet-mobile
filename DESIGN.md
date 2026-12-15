@@ -35,7 +35,8 @@ Confirm every chrome element is in Skip's supported subset before relying on it.
 
 The domain views that have no system equivalent live in `Components/`: `WalletButton`,
 `NetworkBadge`, `TxRow`, `TxDetailSheet`, `WalletSwitcherPill`, `Keypad`, `QRCodeView`,
-`PrivacyCover`, `Logo`, `PlaceholderScreen`, `ToolbarButtons`.
+`PrivacyCover`, `Logo`, `PlaceholderScreen`, `ToolbarButtons` (core set — `Components/` also holds
+the Dashboard, sidechain, CoinNews and alert views).
 
 ---
 
@@ -87,7 +88,8 @@ CLAUDE.md §8).
 | `positiveTint` / `negativeTint` / `warningTint` | ~12% washes behind status chips |
 | `netTestnet` / `netTestnetText` | high-contrast **violet** testnet chip (impossible to confuse with accent) |
 | `netMainnet` / `netMainnetText` | **Bitcoin orange** (`#F7931A`) mainnet chip + dark text |
-| `netEcash` / `netEcashTest` | reserved for the eCash fork (placeholder amber/teal) |
+| `netEcash` / `netEcashTest` / `netEcashLegacy` | eCash mainnet (brand amber) / betanet / alphanet chips |
+| `netThunder` / `netThunderText` | Thunder sidechain chip |
 
 **Status (real vs. placeholder):** `accent`/`accentTint`/`accentHover` are the **real brand amber**.
 The `bg*`/`text*` families are still the placeholder palette pending the ecash.com token dump
@@ -100,8 +102,9 @@ The `bg*`/`text*` families are still the placeholder palette pending the ecash.c
 - Status colors are reserved for meaning only; their tints back badges/icon chips.
 - **Every network shows a chip, colored per network** — `NetworkBadge` always renders, resolving its
   color from `NetworkChipStyle` (a code-level, non-user-facing config): testnets violet (`netTestnet`),
-  **Bitcoin mainnet orange** (`netMainnet`, `#F7931A`). This is a safety feature (CLAUDE.md §6), not
-  decoration. Each network is an independent color knob (future eCash → `netEcash`/`netEcashTest`).
+  **Bitcoin mainnet orange** (`netMainnet`, `#F7931A`), **eCash mainnet amber** (`netEcash`), Thunder
+  `netThunder`. This is a safety feature (CLAUDE.md §6), not decoration. Each network is an
+  independent color knob.
 
 ---
 
@@ -125,8 +128,8 @@ Mono. Apply via `.textStyle(.h1)` etc. so font + tracking + case all come from o
 | `mono` | `jbMono(14, .regular)` | addresses, txids, seeds |
 
 **Numerals.** JetBrains Mono is fixed-width already; for Satoshi numbers add `.monospacedDigit()` so
-balances don't jitter. Show full **8-dp** precision in detail views; fiat estimates are a `$0.00`
-placeholder until the rate service lands.
+balances don't jitter. Show full **8-dp** precision in detail views; fiat estimates come from
+`PriceService` (priced networks only).
 
 ```swift
 Text(app.balance.formattedCoin()).font(.jbMono(36, .medium))   // home balance
@@ -209,13 +212,13 @@ Native chrome (§7) does the heavy lifting; these are the domain views in `Compo
   `ConfirmToolbarButton` (iOS `Button(role:.confirm)` → checkmark), Material equivalents on Android.
   Used on sheets/flows that keep a nav bar; never spelled-out "Cancel"/"Done".
 - **`NetworkBadge`** — a capsule with the network name, colored per network via `NetworkChipStyle`
-  (testnets violet, Bitcoin mainnet orange). Shown on every money-touching surface (home, send
+  (testnets violet, Bitcoin mainnet orange, eCash mainnet amber). Shown on every money-touching surface (home, send
   review, receive, switcher).
 - **`WalletSwitcherPill`** — home-header pill: initial avatar + wallet label + chevron → opens the
   wallet manager.
 - **`TxRow`** — list/preview row: tinted direction circle + "Received/Sent" (+ amber "Pending" tag) +
-  meta line (`Today 14:02 · N conf`, ">5 conf" → "Confirmed") + signed amount/unit + `$0.00` fiat
-  placeholder. Recipient amount is net-of-fee for sends.
+  meta line (`Today 14:02 · N conf`, ">5 conf" → "Confirmed") + signed amount/unit + a fiat estimate on
+  priced networks. Recipient amount is net-of-fee for sends.
 - **`TxDetailSheet`** — chromeless sheet (no nav bar/title/close — swipe to dismiss): hero (direction
   glyph, big amount, colored status pill, date) → grouped details card (amount / network fee / total /
   fee rate / confirmations / block height / size / network / RBF — fee fields only for sends) →
@@ -242,16 +245,16 @@ Native chrome (§7) does the heavy lifting; these are the domain views in `Compo
   *I've written them down*).
 - Security copy is matter-of-fact, one sentence, paired with `warning` + the caution glyph — never
   alarmist (*"Anyone who sees them can take your coins."*).
-- Tie self-custody to the eCash airdrop as the user benefit; reference block **964,000** / Drivechain
+- Tie self-custody to the eCash airdrop as the user benefit; reference block **973,728** / Drivechain
   only in technical/footer contexts, not primary CTAs.
 - Numbers: full 8-dp precision in detail; the unit label comes from the network (`sBTC` on signet,
-  `BTC`/`eCash` later) and **never implies real value** on a test network. **No emoji.**
+  `BTC` on Bitcoin, `ECX` on eCash) and **never implies real value** on a test network. **No emoji.**
 
 ---
 
 ## 7. Screen conventions
 
-The shell is a stock `TabView` (Wallet · Activity · Settings); multi-step flows use a
+The shell is a stock `TabView` (Wallet · Activity · Dashboard · Settings); multi-step flows use a
 `NavigationStack`. Top-level screens own their own layout (no large-title nav bar on Home).
 
 - **Onboarding (`Welcome`)** — first launch with no wallets: logo + Create / Import. (No "choose
@@ -266,7 +269,7 @@ The shell is a stock `TabView` (Wallet · Activity · Settings); multi-step flow
   fee tier) → review (states the **network** + recipient/amount/fee) → confirm (device-auth gated) →
   broadcast → sent/failed. System back/swipe between steps.
 - **Activity / Tx detail** — `List` of `TxRow`s; tap → chromeless `TxDetailSheet`. Pull-to-refresh.
-- **Backup** — gated reveal → device auth → numbered word grid (capture-blocked) → 3-word verify.
+- **Backup** — gated reveal → device auth → numbered word grid (screenshots not blocked — CLAUDE.md §7) → 3-word verify.
 - **Settings** — grouped `List`: Security (backup, Require-unlock toggle, Auto-lock grace) ·
   Appearance (theme) · About (version, **Open-source licenses**) · Developer (reset). App-lock +
   `LockScreen` gate the whole app; `PrivacyCover` hides the snapshot.

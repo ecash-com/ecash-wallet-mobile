@@ -129,7 +129,7 @@ low-fee-when-cheap logic as consolidation.
 
 - **Watch-only build holds** — hop construction uses public data; the mnemonic loads only at each
   hop's `sign` step (same seam as a normal send). No key-storage change.
-- **Per (wallet × network)** isolation unchanged.
+- **Per-account** isolation unchanged (wallet × network × scriptType × accountIndex — §4).
 - **Engine additions:** a `selfSpend(outpoint:, targetSizes:, feeRate:)` wrapper (fresh own address,
   split, broadcast, applyBroadcast) + a job runner in the app layer that the foreground sync loop and
   the background task both drive.

@@ -6,7 +6,8 @@
 
 **Service:** `https://fastwithdraw.betanet.ecash.ninja` — run by the **L2L team** for **betanet**.
 Thunder → betanet L1 only. A mainnet instance is the plan (the server is designed for ECX mainnet);
-its URL and operator aren't known yet.
+its URL and operator aren't known yet. (The remote config also lists two signet services, which the
+app doesn't read — §7 Configuration, checked 2026-12-15.)
 
 > **Protocol revision 2026-11-19.** L2L published the server as
 > [`LayerTwo-Labs/fast-withdrawals`](https://github.com/LayerTwo-Labs/fast-withdrawals) (PR #1, open).
@@ -197,8 +198,14 @@ Endpoint, operator name and the (optional) pinned signing key are **compiled** i
 `FastWithdrawalConfig.endpoint(forSidechain:)` (pin `nil`), not read from the remote config; remote
 config + pinning are a future step. Only betanet `.thunder` has an entry
 (`https://fastwithdraw.betanet.ecash.ninja`, operator L2L) — and that network is retired from the
-pickers since 2026-10-30; `.thunderMainnet` returns nil (no service, 2026-11-10). The option is hidden
-when there's no entry for the wallet's sidechain or `isEnabled` is false.
+pickers since 2026-10-30; `.thunderMainnet` returns nil (no service, 2026-11-10). When there's no
+entry for the wallet's sidechain or `isEnabled` is false, the option is still listed in the Withdraw
+sheet but disabled with a "Coming soon" badge (`WithdrawOptionsSheet`).
+
+The remote config's `services.fast_withdrawal` is **not read**. It now lists services for `signet`
+(`https://fast-withdrawals-aws.signet.ecash.ninja`, `https://fast-withdrawals-gcp.signet.ecash.ninja`)
+and `betanet` (`https://fastwithdraw.betanet.ecash.ninja`); `ecash` (mainnet) is empty (checked
+2026-12-15).
 
 ## 8. UI
 
@@ -218,7 +225,8 @@ retired/hidden; `.thunderMainnet` has none (2026-11-10).
 
 ## 9. Open questions
 
-1. Mainnet: URL, operator, and signing key at the fork.
+1. Mainnet: URL, operator, and signing key at the fork. (Still none: the config's mainnet
+   `fast_withdrawal` list is empty, checked 2026-12-15; signet has two services there.)
 2. Payments the server ignores (§5, last ignored row) are recovered only by the operator by hand. Is
    there a support path for users?
 3. Whether L2L will publish the signing key somewhere other than the service itself, for pinning.

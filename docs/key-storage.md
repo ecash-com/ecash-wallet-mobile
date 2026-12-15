@@ -159,7 +159,8 @@ only — auth-bound keys remain an open item, not a gate that was met.)*
 - [x] **Secret-scrub audit** across logs/errors/analytics (CLAUDE.md §7) — manual pass + automated no-leak test.
 - [ ] **Auth-bound keys** (§6) — still open; mainnet went live 2026-10-29 without them.
 - [x] **A wallet without its secret** (§9) — detected, flagged everywhere money moves, restorable in place (2026-11-22).
-- [ ] **Cloud backup of the secret** (iCloud Keychain / Google) — would remove the cause of §9; not designed yet.
+- [ ] **Cloud backup of the secret** (iCloud Keychain / Google) — would remove the cause of §9; proposed
+      in `docs/cloud-seed-backup.md`, not built.
 
 ## 9. A wallet without its secret (new phone / restored backup) — BUILT 2026-11-22
 

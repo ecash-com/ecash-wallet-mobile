@@ -6,7 +6,16 @@ This started as a plan (Skip first, then Xcode, macOS last). What actually happe
 important way: **the plan's central assumption, that Xcode and the Android build are independent, was
 wrong.** This doc now records the result, the correction, and the rules that follow from it.
 
-## Where we are now
+## Update — 2026-12-15 (Skip 1.9.26, Xcode 27.2)
+
+Since the upgrade below: **Skip 1.9.26** (CLI + both manifests `from: "1.9.26"`), **Xcode 27.2**
+(Swift 6.4.2), Swift Android SDK still **6.4.0**, Gradle wrapper 9.0.0 (matches the Skip template),
+Android targetSdk **37** (Skip), minSdk 28. The repo now has **`.swift-version` = `6.4.0`** for
+swiftly: swiftly's 6.3.2 default can't compile the package manifests on Xcode 27.2. **CI still pins
+Xcode 27.0** (`.github/workflows/android-debug-apk.yml`) while local is 27.2 — same major, but not
+byte-identical any more.
+
+## Where we were after the 2026-09-23 upgrade (history)
 
 | | before | **now (local)** | **now (CI, `xcode-27`)** |
 |---|---|---|---|
@@ -48,8 +57,8 @@ alone breaks the Android build, with no change in the repo. That is also why CI 
    the Skip core in both packages (`skip`, `skip-ui`, `skip-fuse-ui`, `skip-fuse`, `skip-bridge`,
    `skip-android-bridge`, `skip-foundation`, `skip-lib`, `skip-model`, `skip-unit`, `swift-jni`,
    `swift-android-native`). bdk-swift and the keychain/firebase/qrcode/web libraries were
-   deliberately left alone. Both manifests now say `from: "1.9.11"` so the CLI and package can't
-   drift apart again.
+   deliberately left alone. Both manifests then said `from: "1.9.11"` (now `1.9.26`) so the CLI and
+   package can't drift apart again.
 2. **Swift Android SDK 6.3.2 → 6.4.0:** `skip android sdk install --version 6.4.0`. The full
    version is required; `--version 6.4` resolves nothing. The SDK downloads NDK r30 into its own
    bundle and links it (bdk-android needs NDK 27+).
@@ -120,6 +129,7 @@ The betanet send in *Not yet verified* above was still open then; closed 2026-11
   install and the CI pin in the same change.
 - **Move the Skip CLI and SwiftPM package together.**
 - **Keep exactly one Swift Android SDK installed** (`swift sdk list`).
+- **Keep `.swift-version` in step with `SWIFT_ANDROID_SDK_VERSION`** (swiftly users).
 - **CI must keep swiftly installed**, or `skip android sdk install` fetches a malformed URL.
 - **`swift build` is not a gate.** `scripts/build-apk.sh` (check the Swift-runtime count) plus an
   emulator run is.

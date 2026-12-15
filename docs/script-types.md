@@ -66,9 +66,10 @@ network, and (d) the Send account choice.
 ### 4.1 `WalletManager`
 
 - `enableScriptType(walletId:network:scriptType:) throws -> WalletAccount` — sibling of
-  `enableNetwork`: returns the existing account or derives one (`makeAccount` already takes a
-  script type), persists, and sets `selectedAccountId` to it. Throws `needsSecret` → the app gates
-  the call behind `DeviceAuth` exactly as the network switch does.
+  `enableNetwork`: returns the existing account or derives one (the private `deriveAccount` already
+  takes a script type), persists, and sets `selectedAccountId` to it. The app checks whether the
+  account exists first and gates the deriving case behind `DeviceAuth`, exactly as the network
+  switch does (`hasAccount` → `enableNetwork`).
 - `accounts(walletId:network:) -> [WalletAccount]` — the accounts of one network, for the Receive
   control and for aggregation.
 - `offeredScriptTypes(walletId:network:) -> [ScriptType]` — `[.bip84, .bip86]` plus any
@@ -142,9 +143,10 @@ most recent activity. Needs §4.1's entry points and nothing else. ~3 days.
 
 ## 6. Phase 2b — cross-account sends
 
-bdk-ffi 2.3.1 exposes `TxBuilder.addForeignUtxo(outpoint:psbtInput:satisfactionWeight:)`
+bdk-ffi 3.2.0 exposes `TxBuilder.addForeignUtxo(outpoint:psbtInput:satisfactionWeight:)`
 (verified in the checked-out `BitcoinDevKit.swift`), the same primitive the sidechain deposit
-already uses for the treasury input. A cross-account send is:
+already uses for the treasury input. 3.x also adds `Psbt.sign` / `Wallet.signWithSigners` (unused
+so far), worth a look for the two-signer step below. A cross-account send is:
 
 1. build in the primary account with the other account's UTXOs added as foreign inputs (their
    `psbtInput` from that account's wallet, weight by script type);

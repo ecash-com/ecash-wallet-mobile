@@ -141,8 +141,9 @@ the two schemes `bitcoin` / `ecash`.
 The plan expected a bridged `onOpenURLString` seam. What was built instead: `RootView` calls plain
 `.onOpenURL { app.handlePaymentLink($0.absoluteString) }`, which is real SwiftUI on iOS and compiles to
 a **no-op** on Fuse-Android (SkipUI's non-SKIP branch returns self — verified on device). Android reads
-the `VIEW` intent in Kotlin instead: `Android/app/src/main/kotlin/Main.kt` captures it in `onResume`
-(cold start, `getIntent()`) and `onNewIntent` (warm start, after `setIntent`) and hands it to
+the `VIEW` intent in Kotlin instead: `Android/app/src/main/kotlin/Main.kt` captures it in `onCreate`
+**before `setContent`** (cold start, `getIntent()` — §4a.2; `onResume` re-checks too) and `onNewIntent`
+(warm start, after `setIntent`) and hands it to
 `WalletService`; the Swift side drains it via `PlatformBridge.takePaymentLink()` from
 `RootView.onAppear` → `app.checkAndroidPaymentLink()`. Consuming clears it, so a link fires once.
 
@@ -165,13 +166,13 @@ right response is the explicit message in §4 — never a silent failure, and ne
 
 ### 5.6 Receive emits bare addresses (don't assume otherwise)
 
-`ReceiveScreen.swift:38` encodes `QRCodeView(content: info.address)` — a **bare address**, no scheme —
+`ReceiveScreen.swift:52` encodes `QRCodeView(content: info.address)` — a **bare address**, no scheme —
 and `ShareLink` shares the same. Two consequences:
 
 - Strict scheme routing breaks nothing already in the wild. QRs from 0.2.2 and earlier carry no
   scheme, so they take the bare-address row, not a wrong one.
-- **Doc drift:** CLAUDE.md §9 claims Receive does "Optional amount → BIP21 URI". It does not; there is
-  no URI builder in the app. If that gets built, it's where the scheme choice starts to matter — an
+- **No URI builder:** Receive does not emit a BIP21 URI (CLAUDE.md §9 now says so too — the earlier
+  doc drift is fixed). If that gets built, it's where the scheme choice starts to matter — an
   eCash wallet should emit `ecash:`, which is what makes §3.2's disambiguation actually reach other
   wallets instead of only working for links from outside our ecosystem.
 
@@ -213,10 +214,10 @@ Per the CLAUDE.md §11 bar — tests land in the same PR.
 
 ## 8. Open questions
 
-1. **Should Receive emit URIs?** Required for §3.2 to help anyone outside our own app. Ties into the
-   §5.6 doc drift and the unbuilt "optional amount" feature.
-2. **`ecash:` for the fork long-term.** Our HRP/unit naming is still open (CLAUDE.md §14 #7). If the
-   fork ever gets its own address format, this design's ambiguity problem largely disappears and the
+1. **Should Receive emit URIs?** Required for §3.2 to help anyone outside our own app. Ties into
+   §5.6 and the unbuilt "optional amount" feature.
+2. **`ecash:` for the fork long-term.** HRP/unit are settled (CLAUDE.md §14 #7: HRP `bc`, unit ECX),
+   so the ambiguity is permanent as things stand. If the fork ever gets its own address format, this design's ambiguity problem largely disappears and the
    strict mapping becomes trivial — worth raising with L2L rather than settling here.
 3. **Signet/testnet schemes.** `tb1…` routes by address class today; no separate scheme is proposed.
 4. **Thunder.** Out of scope — different address format entirely, no BIP-21 analog yet.
@@ -228,7 +229,7 @@ Per the CLAUDE.md §11 bar — tests land in the same PR.
   Android/iOS snippets and file paths are accurate; the `launchMode` point (§5.1) is what it misses,
   and its `ecash:qpexampleaddress` example is an XEC CashAddr (§5.5), not one of ours.
 - `Packages/WalletService/Sources/WalletService/BIP21.swift` — parser, bridged.
-- `Sources/ECashWalletMobile/Screens/ReceiveScreen.swift:38` — bare-address QR.
+- `Sources/ECashWalletMobile/Screens/ReceiveScreen.swift:52` — bare-address QR.
 - `Android/app/src/main/AndroidManifest.xml`, `Darwin/Info.plist` — both tracked and editable.
 - `.build/checkouts/skip-ui/Sources/SkipUI/SkipUI/System/UserActivity.swift:33,73` — `onOpenURL` /
   `onOpenURLString`.

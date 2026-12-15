@@ -41,7 +41,8 @@ options, split by half:
     CLAUDE.md §12. **Recommended for this feature** given it's the highest-stakes data in the app and
     yields one audited impl for both platforms.
 - **`swift-crypto` under Fuse — RESOLVED (2026-11-10):** it is already an app dependency
-  (`Package.swift`, product `Crypto`, pulled in for Thunder's ed25519) and builds for both platforms
+  (`Package.swift`, product `Crypto`, swift-crypto 5.2.0 — used today for SHA-256/512 in the
+  sidechain/FROST, deposit-address and entropy code) and builds for both platforms
   under Fuse (verified by `skip export`). The AES-GCM/HKDF half needs no new dependency. (The
   Rust-binding route is still the path to Argon2id.)
 - We already pull in `swift-secp256k1` (P256K) and BDK (PBKDF2 internally for BIP39), but **neither

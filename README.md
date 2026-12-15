@@ -41,7 +41,7 @@ take it under consideration. Bug reports are appreciated too.
 ## Project layout
 
 ```
-ECashWalletMobile/             ← the Skip Fuse app (native Swift): UI, view models, state
+./ (repo root)                 ← the Skip Fuse app (native Swift): UI, view models, state
   Sources/ECashWalletMobile/     App/ · DesignSystem/ · Screens/ · Components/ · Resources/
 Packages/WalletService/        ← the BDK seam, a SEPARATE transpiled (Skip Lite) package
   Sources/WalletService/         WalletEngine, BDKWalletEngineFactory, NetworkRegistry,
@@ -56,13 +56,13 @@ Kotlin) so it can call `bdk-android` directly. This split is the one architectur
 
 ## Prerequisites
 
-Known-good toolchain (2026-09-23):
+Known-good toolchain (2026-12-15):
 
 | Tool | Version |
 |---|---|
-| macOS | 27.0 |
-| Xcode | 27.0 (Swift 6.4) — iOS 27 simulator runtime |
-| Skip | 1.9.11 (CLI **and** the SwiftPM `skip` package — keep them in lockstep) |
+| macOS | 27 |
+| Xcode | 27.2 (Swift 6.4.2) — iOS 27 simulator runtime |
+| Skip | 1.9.26 (CLI **and** the SwiftPM `skip` package — keep them in lockstep) |
 | Swift Android SDK | 6.4.0 (NDK r30) |
 | JDK | Homebrew `openjdk@25` (Gradle) |
 
@@ -78,6 +78,8 @@ Known-good toolchain (2026-09-23):
   to pick one ("matched multiple SDKs").
 - **JDK** for the Gradle / Robolectric tests: `JAVA_HOME` must point at a real JDK, e.g.
   `export JAVA_HOME=/opt/homebrew/opt/openjdk@25`. Android Studio's bundled JDK isn't used.
+- **swiftly users:** the repo pins `.swift-version` = `6.4.0`, because swiftly's 6.3.2 default can't
+  compile the package manifests on Xcode 27.2.
 
 ## Build & run
 
@@ -125,19 +127,20 @@ scripts/run-ios-device.sh Release  # Release
 
 ```bash
 # Host tests for the app view models + Thunder/sidechain crypto (Swift Testing, on the Mac).
-# NOTE: root `swift test` is currently BROKEN under SwiftPM 6.4 (see the note below); the app
-# tests run through a temporary xcodebuild scheme instead (memory: app-tests-xcodebuild-temp-scheme).
-swift test
+# Root `swift test` is BROKEN under SwiftPM 6.4 (see the note below), so these run through a
+# gitignored temporary xcodebuild scheme (`AppTestsTmp`, under .swiftpm):
+xcodebuild test -scheme AppTestsTmp -destination 'platform=macOS' -skipPackagePluginValidation -skipMacroValidation
 
-# The wallet engine package — transpiled JUnit on the JVM (Robolectric), so both platforms in one run:
-swift test --package-path Packages/WalletService
+# The wallet engine package — host tests + transpiled JUnit on the JVM (Robolectric), both platforms in one run:
+cd Packages/WalletService && JAVA_HOME=/opt/homebrew/opt/openjdk@25 xcrun swift test
 
 # Verify the Android build actually transpiles + compiles (the real Android gate):
 skip export --debug
 
 # Real-BDK integration on a device runtime:
-ANDROID_SERIAL=emulator-5554 swift test --package-path Packages/WalletService   # Android instrumented
-WALLETSERVICE_LIVE=1 swift test --package-path Packages/WalletService --filter testLiveSignetSync   # opt-in live L2L Signet
+# (both from Packages/WalletService, with JAVA_HOME set as above)
+ANDROID_SERIAL=emulator-5554 xcrun swift test   # Android instrumented
+WALLETSERVICE_LIVE=1 xcrun swift test --filter testLiveSignetSync   # opt-in live L2L Signet
 ```
 
 `swift build` only checks Apple + transpilation; **`skip export --debug` is the real Android check.**
@@ -148,9 +151,9 @@ libs incl. `libswiftCore.so`).
 > **Known issue on Xcode 27:** the root package's `swift build` / `swift test` currently fails with
 > "linked as a static library … duplication of library code" (SwiftPM 6.4 is stricter about the Skip
 > packages' static products). It is not caused by Skip, and it doesn't affect the Xcode iOS build or
-> `skip export`. `swift test --package-path Packages/WalletService` is unaffected. The root `swift
-> test` line above is therefore aspirational until SwiftPM is fixed; the app's own tests run via a
-> gitignored temporary xcodebuild scheme (`xcodebuild -skipPackagePluginValidation`).
+> `skip export`. The `Packages/WalletService` tests are unaffected. The app's own tests therefore run
+> via the gitignored temporary xcodebuild scheme shown above.
+
 No change to `WalletService` or a view model merges without tests in the same PR.
 
 ## Security model
@@ -216,28 +219,23 @@ wallet in a transaction Bitcoin will not accept (`nLockTime = 499999998` on the 
 reads as a lock ~9,500 years out). Afterwards the two chains hold genuinely separate
 coins. Only eCash moves; your Bitcoin is untouched and only an eCash fee is paid.
 
-Working out *which* coins need this takes two steps:
-
-**1. Block height — free, automatic.** A coin confirmed below the fork height predates the split, so
-it's shared. This runs on every sync and drives the prompt on the home screen.
-
-**2. Asking Bitcoin — on demand.** Height alone isn't proof. eCash *permits* the replay marker but
+Working out *which* coins need this means **asking Bitcoin** — there is no block-height shortcut,
+because height isn't proof. eCash *permits* the replay marker but
 doesn't require it, so an ordinary transaction from any other wallet is valid on both chains, and
 its outputs land on both at post-fork heights. Height would call those safe when they aren't.
-**Settings → Check for splittable coins** resolves it by asking a Bitcoin backend about each coin's
-exact outpoint: unknown to Bitcoin means chain-specific; present and unspent means still shared;
+The app runs the check automatically **once** after an imported wallet's first sync, and otherwise
+only from **Settings → Check for splittable coins**. It asks a Bitcoin backend about each coin's exact
+outpoint: unknown to Bitcoin means chain-specific; present and unspent means still shared;
 already spent there means a replay would be a double-spend, so it's separated regardless of height.
 
-Coins that height can't vouch for and no check has resolved are reported as **unverified** rather
+Coins that no check has resolved are reported as **unverified** rather
 than safe — the app won't tell you you're separated when it doesn't know. The check is read-only
 (HTTP requests to a Bitcoin backend; nothing is signed or broadcast), it's a point-in-time answer,
-and it does reveal your addresses to that backend — which is why it's a button rather than
-automatic.
+and it does reveal your addresses to that backend — which is why it isn't run on every sync.
 
 ## Docs
 
 - `CLAUDE.md` — architecture bible (the *what* and *why*; wins on conflicts).
-- `PLAN.md` — full build plan + tracked checklist.
 - `DESIGN.md` — visual spec (tokens, type, components, voice).
 - `docs/release.md` — build / sign / ship to App Store + Google Play.
 - `docs/coin-splitting.md` — how shared coins are detected and separated (the money-critical one).
@@ -257,6 +255,10 @@ app screen and this table should be kept in sync.
 | [Bitcoin Dev Kit](https://bitcoindevkit.org) (`bdk-swift` / `bdk-android`) | Wallet engine | Apache-2.0 / MIT |
 | [swift-crypto](https://github.com/apple/swift-crypto) | SHA-256/512 + HMAC (entropy, sidechain key derivation) and Ed25519 fast-withdrawal quote checks | Apache-2.0 |
 | [SwiftBlake3](https://github.com/thecoolwinter/SwiftBlake3) | BLAKE3 hashing (Thunder addresses) | ISC (bundled BLAKE3 C: CC0-1.0 / Apache-2.0) |
+| [swift-secp256k1](https://github.com/21-DOT-DEV/swift-secp256k1) (bundles libsecp256k1) | CoinNews BIP-340 signatures (iOS) | MIT |
+| [secp256k1-kmp](https://github.com/ACINQ/secp256k1-kmp) (bundles libsecp256k1) | CoinNews BIP-340 signatures (Android) | Apache-2.0 (libsecp256k1: MIT) |
+| [Firebase](https://github.com/firebase/firebase-ios-sdk) | Push announcements (Cloud Messaging) | Apache-2.0 |
+| [SkipFirebase](https://github.com/skiptools/skip-firebase) | Firebase on both platforms | Apache-2.0 |
 | [SkipKeychain](https://source.skip.tools/skip-keychain) | Secure mnemonic storage | LGPL-3.0 |
 | [swift-qrcode-generator](https://github.com/fwcd/swift-qrcode-generator) | Receive QR codes | MIT |
 | [SkipQRCode](https://source.skip.tools/skip-qrcode) | Send QR scanning (Android camera) | LGPL-3.0 |
@@ -266,7 +268,7 @@ app screen and this table should be kept in sync.
 | [Material Symbols](https://github.com/google/material-design-icons) | Icon set (`.symbolset`) | Apache-2.0 |
 
 > Release note: bundling the **full license texts / copyright notices** (required by MIT/Apache/OFL)
-> is still TODO — the in-app screen currently links out. See `PLAN.md` Milestone F.
+> is still TODO — the in-app screen currently links out.
 
 ## License
 

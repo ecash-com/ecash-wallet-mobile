@@ -55,7 +55,7 @@ A native mobile Bitcoin wallet — **eCash.com Wallet** — for **eCash**, the L
 | UI | SwiftUI → Compose | Skip transpiles SwiftUI to Jetpack Compose |
 | Cross-platform | Skip — **Fuse app + Lite `WalletService`** | Decided 2026-06-11; see §5 |
 | Wallet engine (iOS) | `bdk-swift` (SPM, product `BitcoinDevKit`) | **3.2.0, pinned exact** (upgraded from 2.3.1 on 2026-12-14, `docs/bdk-upgrade.md`); precompiled `xcframework` |
-| Wallet engine (Android) | `bdk-android` (Maven `org.bitcoindevkit:bdk-android`) | **3.2.0**, in lock-step with bdk-swift; needs **NDK 27+**, **Kotlin 2.1.10+** |
+| Wallet engine (Android) | `bdk-android` (Maven `org.bitcoindevkit:bdk-android`) | **3.2.0**, in lock-step with bdk-swift; needs **NDK 27+**, **Kotlin 2.1.10+**. Its `libbdkffi.so` is 4 KB-aligned (bdk-ffi #1172) — **no Google Play upload until a fixed bdk-android ships** (iOS unaffected) |
 | Secure storage | SkipKeychain | iOS Keychain / Android Keystore |
 | Local storage | **BDK-owned SQLite** (chain data — UTXOs/txs/derivation state, per wallet via `Persister.newSqlite`) + **JSON `FileWalletStore`** (public wallet-list metadata) | **NOT SkipSQL** (removed — BDK owns its own store). Secrets → Keychain (above). Account/address labels are app-owned metadata (post-v1; see `docs/accounts-and-labels.md`). |
 | QR | **generate:** QRCodeGenerator (pure-Swift) · **scan:** SkipQRCode (Android ML Kit) / AVFoundation (iOS) | Receive QR + Send scanner; SkipQRCode is scan-only |
@@ -214,7 +214,7 @@ The iOS app stays pure SwiftUI, so it's always ejectable. If Skip ever becomes a
 
 - **Descriptors only.** Build wallets from output descriptors. Default account: **BIP84 native segwit (`wpkh`)** with **network-aware coin-type** — `m/84'/0'/0'` on mainnet, `m/84'/1'/0'` on every test network — external `…/0/*`, internal `…/1/*`. Templates live in `Descriptors.swift` and take a `WalletNetwork`.
 - **Network is switched inside the wallet, resolved via `NetworkRegistry`** (see §4 / `docs/seed-container-model.md`). Each account's network passes to BDK at construction (`check_network` enforced on load); the user switches among the wallet's accounts (eCash mainnet / Bitcoin / L2L Signet, Thunder nested), each with its own backend + isolated balance/history. Never hardcode a network outside the registry.
-- **Backend per network.** Each `WalletNetwork` has a default backend in the registry, overridable by the remote config at **`https://dev.ecash.com/config`** (`RemoteEndpointConfigService`; moved from `drivechain.dev/config` 2026-11-09 — it lists only the eCash networks, Bitcoin / Signet fall back to bundled). **Implemented (Settings → Network, v1 SHIPPED 2026-06-14):** user-selectable **Electrum or Esplora** custom endpoint per network + Test-connection probe, plus a global **SOCKS5/Tor** proxy; overrides persist in UserDefaults and evict cached engines on change. CBF/own-node and embedded Tor are v2. The BDK backend analysis (no bitcoind-RPC in the binding; Electrum/Esplora/CBF only) is in `docs/backends-and-endpoints.md`. Keep the client swappable; overrides are scoped per network.
+- **Backend per network.** Each `WalletNetwork` has a default backend in the registry, overridable by the remote config at **`https://dev.ecash.com/config`** (`RemoteEndpointConfigService`; moved from `drivechain.dev/config` 2026-11-09 — it lists `ecash` (mainnet), `signet` and `betanet` (checked 2026-12-15); Bitcoin falls back to bundled). **Implemented (Settings → Network, v1 SHIPPED 2026-06-14):** user-selectable **Electrum or Esplora** custom endpoint per network + Test-connection probe, plus a global **SOCKS5/Tor** proxy (plumbing built; its Settings row is hidden since 2026-06-15 — `NetworkSettingsScreen`); overrides persist in UserDefaults and evict cached engines on change. CBF/own-node and embedded Tor are v2. The BDK backend analysis (no bitcoind-RPC in the binding; Electrum/Esplora/CBF only) is in `docs/backends-and-endpoints.md`. Keep the client swappable; overrides are scoped per network.
 - **Sync:** explicit, user-visible, **per wallet**. Show sync state (idle / syncing / error). Persist each wallet's BDK chain data locally (SQLite, namespaced by `walletId`) so cold start is fast. Switching the selected wallet shows that wallet's cached state immediately, then refreshes. **Scan model (LEARNED 2026-06-12):** full scan (gap limit 20) ONLY on a wallet's first-ever sync; every later sync uses `startSyncWithRevealedSpks` — a full scan's gap limit SKIPS funds at high revealed indices (>20 consecutive unused below them), which silently hid a real incoming tx. Relatedly, the Receive screen shows the next **unused** address (`nextUnusedAddress`) and only advances on an explicit "New address" tap — advancing per screen-open is what inflated the index space past the gap. **Sync triggers (FIXED 2026-07-29):** a sync fires on wallet select, remove, **create, and both import paths** (seed + WIF), and again after every broadcast — and on a **network switch** (forced, 2026-11-11: the 30 s freshness throttle is per account, `SyncFreshness`; keyed per wallet it swallowed the new chain's sync because a switch keeps the wallet id). Import previously refreshed local state only, so an imported wallet — which exists precisely BECAUSE it has history — sat at a zero balance until the user thought to pull-to-refresh.
 - **Transactions:** build via `TxBuilder` → `Psbt` → `sign` → `broadcast`. **RBF is signaled by default in BDK** — keep it on and reflect it in the UI. **After a successful broadcast, fold the tx into the wallet graph** (`wallet.applyUnconfirmedTxs([UnconfirmedTx(tx, lastSeen: now)])`) before persisting — otherwise a second send/publish before the next sync reselects the just-spent UTXOs (change not yet known) and the backend rejects it as a double-spend. Done once in `WalletEngine.applyBroadcast`, called by both `send` and `publishData` (so CoinNews vote/comment/post are covered too). **Spend policy (REVISED 2026-11-11):** incoming unconfirmed coins are spendable, but coin selection is two-pass — confirmed coins + our own change first, the unconfirmed incoming ones only if those come up short (`buildPreferringConfirmed`) — and the Send review's dry run (`previewSend`/`previewSweep` → `SendPreview`) shows the exact fee and warns when a payment rides on an unconfirmed incoming coin (its sender can still replace it). Home shows the unconfirmed share (`unconfirmedBalance`). Trust is lost down the chain: change from a send that spent an unconfirmed incoming coin is untrusted too (`unconfirmedTxids` taints to a fixpoint), so both the share and the warning survive a spend. Split and deposits keep the strict confirmed-only rule. README "Spendable balance".
 - **Fees:** fetch fee estimates from the backend; offer slow/normal/fast. Never let the user send with a zero/placeholder fee.
@@ -251,7 +251,7 @@ Tokens live as a single semantic palette in `DesignSystem/Theme.swift`, backed b
 ### Brand assets
 
 - **Logo:** `ecash-logo.svg` (source: `https://ecash.com/ecash-logo.svg`), vendored as a PNG imageset at `Sources/ECashWalletMobile/Resources/Module.xcassets/logo.imageset` and rendered via the `Logo` component (resolves per platform). Brand mark for the splash/lock screens, the home header, onboarding, and the source art for the app icon.
-- **Cross-platform SVG note:** SwiftUI/Xcode renders SVG via an asset catalog image set with **Preserve Vector Data** on. Compose does **not** consume SVG directly — convert the logo to an Android **vector drawable** (`ic_logo.xml`) for the Android build, or render through a Skip-supported image path. Keep a single `Logo` view in `EcashWalletUI` that resolves the correct asset per platform so call sites stay clean.
+- **Cross-platform SVG note:** SwiftUI/Xcode renders SVG via an asset catalog image set with **Preserve Vector Data** on. Compose does **not** consume SVG directly — convert the logo to an Android **vector drawable** (`ic_logo.xml`) for the Android build, or render through a Skip-supported image path. Keep a single `Logo` view (`Components/Logo.swift`) that resolves the correct asset per platform so call sites stay clean. (As built, the PNG imageset renders on Android too — no vector drawable needed.)
 - Provide light- and dark-appropriate logo variants if the mark isn't legible on both `bg0` values (check once the real logo + palette are in).
 - The logo's own fill color(s) are a likely source for the brand **accent** token — derive `accent` from the SVG once it's vendored (see §8 token table).
 
@@ -298,8 +298,7 @@ console.log(JSON.stringify(out, null, 2));
 
 ### Typography
 
-- Family: **JetBrains Mono** (bundle the variable font; ship weights 400/500/700). Set as the default font for the whole app so it cascades.
-- Scale (suggested): Display 28/600, Title 20/600, Body 15/400, Caption 13/400, Mono-numeric for all amounts & addresses (already mono, but tabular figures for balances).
+- Families: **Satoshi** (display/headings; Regular/Medium/Bold) + **JetBrains Mono** (body/labels/mono; Regular/Medium/SemiBold) — see §14 #3. The as-built scale and `textStyle` tokens are in `DESIGN.md §2`.
 - Addresses, txids, amounts: always monospaced with tabular figures; truncate addresses middle-ellipsis (`bc1q…k4f2`) with tap-to-copy.
 
 ### Spacing & shape
@@ -316,7 +315,7 @@ console.log(JSON.stringify(out, null, 2));
 The app is wallet-centric: there is always a **selected wallet**, and the UI is its context. Design these in from the start (Golden Rules §4–6):
 
 - **Wallet switcher** in the home header — shows the selected wallet's name + its network badge; tapping opens the wallet list. Switching is one tap and immediately re-roots home to the new wallet's balance/history (cached first, then sync).
-- **Wallet list / manager** — all wallets with name, network badge, and balance; actions to **add**, **import**, **rename**, **remove** (with backup warning + typed/confirmed gate), and reorder. "Add wallet" and "Import wallet" both require choosing a **network** up front.
+- **Wallet list / manager** — all wallets with name, network badge, and balance; actions to **add**, **import**, **rename**, **remove** (with backup warning + typed/confirmed gate), and reorder. "Add wallet" and "Import wallet" have **no network picker** — a new wallet opens on eCash mainnet and the network is switched inside it (§4).
 - **Network chip everywhere it matters** — home, send review, receive, history, and the switcher. Every wallet carries a persistent chip in its network's color (testnets violet, Bitcoin mainnet orange — `NetworkChipStyle`). This is a safety feature, not decoration (§6).
 - **Send review must state the network** alongside recipient/amount/fee. One Confirm for every network (review + device auth); there is no extra mainnet-only alert (dropped 2026-11-10).
 - **Receive screens** show the network so a user can't hand out a testnet address expecting mainnet funds (or vice-versa).
@@ -339,7 +338,7 @@ Keep each screen thin: view → view model → `WalletManager` / `WalletEngine`.
 
 **Home** — selected wallet's balance (unit per network), network badge, sync state, send/receive actions, recent history. Wallet switcher in the header.
 
-**Receive** — derive next unused external address from the selected wallet's BDK, render QR (SkipQRCode), show address mono with copy + share, **with the network shown**. (An optional amount → BIP21 URI is NOT built; Receive shows the bare address — `docs/uri-scheme-deep-links.md`.) Advance on demand.
+**Receive** — derive next unused external address from the selected wallet's BDK, render QR (`QRCodeGenerator` → `QRCodeView`; SkipQRCode is scan-only), show address mono with copy + share, **with the network shown**. (An optional amount → BIP21 URI is NOT built; Receive shows the bare address — `docs/uri-scheme-deep-links.md`.) Advance on demand.
 
 **Send** — scan/paste address (parse BIP21), enter amount (with max), pick fee tier, review screen (**network** + recipient, amount, fee, total; on appear it runs a watch-only **dry run** of the build — `SendViewModel.loadPreview` — that shows the exact fee, warns when the payment spends an incoming unconfirmed coin, and surfaces an insufficient-funds/dust failure before auth), confirm → `TxBuilder`→`Psbt`→`sign`→`broadcast`. Handle insufficient-funds, dust, and broadcast errors explicitly. Optimistically insert the tx into the selected wallet's history as pending. **Send to one of my wallets** (2026-07-28): the recipient step lists the user's OTHER wallets **on the same network** and fills the address from `nextUnusedAddress` (never `nextReceiveAddress` — browsing the picker must not burn index space). Same-network is a safety filter, not a convenience: `.ecash` uses Bitcoin's `bc` HRP, so a cross-network entry would look legitimate and send coins to a chain that will never see them.
 
@@ -380,8 +379,8 @@ Testing is a first-class requirement here — this is a wallet; bugs lose money.
 
 Write tests in **XCTest** (or the supported subset of **Swift Testing**). In Lite mode Skip transpiles them to **JUnit** and runs them through Gradle. Running the test suite against the **macOS** destination (Xcode) or `swift test` on the CLI triggers transpilation + the Gradle run and reports JUnit results back as XCTest outcomes — **one run, both platforms**. Skip auto-generates the `XCSkipTests.swift` harness; don't hand-maintain it unless you need a custom Gradle/device target.
 
-- **Fast loop (default):** `swift test` runs the transpiled JUnit locally on the host JVM via **Robolectric**. No emulator. Use this for everything that doesn't touch real BDK.
-- **High fidelity:** `ANDROID_SERIAL=emulator-5554 swift test` runs the same tests as **instrumented** tests on a real emulator/device (needed for anything that loads BDK's native `.so`).
+- **Fast loop (default):** `swift test` (from `Packages/WalletService`: `JAVA_HOME=/opt/homebrew/opt/openjdk@25 xcrun swift test`; root `swift test` is broken on SwiftPM 6.4) runs the transpiled JUnit locally on the host JVM via **Robolectric**. No emulator. Use this for everything that doesn't touch real BDK.
+- **High fidelity:** `ANDROID_SERIAL=emulator-5554 xcrun swift test` (in `Packages/WalletService`) runs the same tests as **instrumented** tests on a real emulator/device (needed for anything that loads BDK's native `.so`).
 - iOS: run the suite on a simulator via Xcode as usual.
 
 ### The BDK-seam testing gotcha (read this)
@@ -395,7 +394,7 @@ Under Robolectric, **`#if os(Android)` is `false`** (it's the host JVM), so our 
 
 **Pure / fast (mock engine, Robolectric — both platforms):**
 
-- **Amount math:** sats `UInt64` arithmetic, sat↔eCash-unit formatting round-trips, no float drift, max-spend calculation.
+- **Amount math:** sats `Int64` arithmetic, sat↔eCash-unit formatting round-trips, no float drift, max-spend calculation.
 - **BIP21 parsing:** address-only, amount, label, malformed URIs, casing.
 - **Descriptor templates:** BIP84 derivation-path strings are exactly correct **per network** — coin-type `0'` on mainnet, `1'` on L2L Signet (assert against fixed vectors).
 - **NetworkRegistry:** each `WalletNetwork` resolves to the right coin-type, address HRP, unit label, and default endpoint; mainnet vs testnet never collide.
@@ -416,7 +415,7 @@ UI-level flows come later via **`skip-ui-automation`** (`skip app launch` + Maes
 ### Bar
 
 - No PR touching `WalletService` or a view model merges without tests in the same PR.
-- `swift test` (Robolectric) green is the minimum gate; the real-BDK integration suite must pass on an iOS simulator **and** an Android emulator before any release build.
+- WalletService `swift test` (Robolectric) + the app tests (`AppTestsTmp` xcodebuild scheme, §13) green is the minimum gate; the real-BDK integration suite must pass on an iOS simulator **and** an Android emulator before any release build.
 - Performance checks run on a **Release** build on-device (Debug Android performance is misleading).
 
 ---
@@ -425,10 +424,10 @@ UI-level flows come later via **`skip-ui-automation`** (`skip app launch` + Maes
 
 - **BIP300/301 deposits & withdrawals** — the actual eCash differentiator. Deposits are **built but not proven on-chain** (`WalletEngine.depositToSidechain`, one build with `TxOrdering.untouched` since the bdk 3.2 upgrade — `docs/sidechain-deposits.md`); Thunder withdrawals to the mainchain work (`ThunderService.withdrawToMainchain`). Long term, do the construction **once in Rust** (extend `bdk-ffi` or a sibling crate) and regenerate Swift + Kotlin bindings together, so the consensus-sensitive code isn't duplicated.
 - Multisig (BDK supports it via descriptors), watch-only, PSBT import/export, sidechain selector UI, address labeling/coin control, fiat rates.
-- **Seed-container model — phase 1 BUILT 2026-11-05 on branch `seed-container` (`docs/seed-container-model.md`):** a wallet is the seed and the user switches network (eCash mainnet / Bitcoin / L2L Signet, sidechains nested) *inside* it; create/import have no pickers. The one-time migration (`WalletMigrationV2Applier`, run from `WalletManager.load`) keeps the legacy `walletId`, merges copies of one seed by master fingerprint with a BDK load-only reopen + balance check per moved store, writes `migration-v2.log.json` (ids only), and **never touches Keychain entries**; remove-wallet deletes a merged copy's orphan entry only if byte-identical to the wallet's own. Phase 2 = script types on demand (Receive address type, bip86 etc.); phase 3 = import auto-discovery. Supersedes the network-switching and copy-to-network designs (those docs removed 2026-11-10); copy-to-network is gone. Bumped to 1.5.0 build 46 on 2026-11-10; the 1.5.0 release notes + the manual upgrade matrix on devices are still open.
+- **Seed-container model — phase 1 BUILT 2026-11-05, merged to main via PR #23 (`docs/seed-container-model.md`):** a wallet is the seed and the user switches network (eCash mainnet / Bitcoin / L2L Signet, sidechains nested) *inside* it; create/import have no pickers. The one-time migration (`WalletMigrationV2Applier`, run from `WalletManager.load`) keeps the legacy `walletId`, merges copies of one seed by master fingerprint with a BDK load-only reopen + balance check per moved store, writes `migration-v2.log.json` (ids only), and **never touches Keychain entries**; remove-wallet deletes a merged copy's orphan entry only if byte-identical to the wallet's own. Phase 2 = script types on demand (Receive address type, bip86 etc.); phase 3 = import auto-discovery. Supersedes the network-switching and copy-to-network designs (those docs removed 2026-11-10); copy-to-network is gone. Shipped from 1.5.0 build 46 (2026-11-10); the app is at 1.5.3 build 51 as of 2026-12-15.
 - **Plausible deniability** — BIP39-passphrase hidden wallets (proposed; BDK's `DescriptorSecretKey(…password:)` already supports it). Design + threat model + invariant in `docs/plausible-deniability.md`.
 - **Dashboard tab** (BUILT 2026-10-07, replaced the News tab — `docs/dashboard-plan.md`): **eCash mainnet** chain metrics (`explorer.ecash.ninja`, since 2026-10-29; betanet before), eCash.com news (RSS), markets, releases (`mainnet` channel); one network, bundled mainnet, a remote-config `dashboard` block can override. **ECX price (2026-11-09):** eCash.com's own price API `https://dev.ecash.com/price` (`EcashPriceProvider`; keyless, USD, volume-weighted across the ECX markets it tracks; its own 24h change since 2026-11-11) drives the Dashboard headline card, the first markets row, AND the fiat line under eCash-mainnet balances — labelled "eCash.com". (2026-11-05 to 11-09 it was the wECX / USDC Orca pool via GeckoTerminal.) XEC (Bitcoin ABC) was dropped from the markets table the same day. Keyless public sources only; **no CoinGecko key**, and **no links to swap/trade venues** (App Review 3.1.5).
-- **CoinNews** — the on-chain (`OP_RETURN`) bulletin board (L2L). **Substantially BUILT** (per-network; a section of the Dashboard, following the selected wallet's network). Reads the public `coinnews.v1` indexer (`CoinNewsEndpointRegistry`; signet → `https://coinnews.signet.drivechain.info`) — feed (Top/Latest), topics, follow/filter, threads. Publishes **stories, topics, comments, votes** plus **replies-to-comments and comment votes** as signed `OP_RETURN`s (BIP-340 identity per wallet, `CoinNewsMessage`/`CoinNewsCrypto`); reuses the BDK tx path (`WalletManager.publish*` → `WalletEngine.publishData`). Optimistic local copies (`PendingCoinNewsStore`) until indexed; votes are **first-wins** (locked after a successful vote). CoinNews txs are marked in Activity and get a kind-header + collapsible-detail sheet. Story detail = chat-style composer, vote pill, threaded comments. Still TODO: trust-minimized client-side sig/ItemID verification; richer tx-detail content (decoded comment text — see memory). Full design/status in `docs/coinnews-integration.md`.
+- **CoinNews** — the on-chain (`OP_RETURN`) bulletin board (L2L). **Substantially BUILT** (per-network; a section of the Dashboard that follows the selected wallet's network: shown where that network has an indexer — **L2L Signet only today; eCash mainnet publishes `coinnews: {url: null}`** — plus an "isn't live on eCash yet" note on eCash mainnet; `DashboardCoinNewsGate`, 2026-12-15). Reads the public `coinnews.v1` indexer (`CoinNewsEndpointRegistry`; signet → `https://coinnews.signet.drivechain.info`) — feed (Top/Latest), topics, follow/filter, threads. Publishes **stories, topics, comments, votes** plus **replies-to-comments and comment votes** as signed `OP_RETURN`s (BIP-340 identity per wallet, `CoinNewsMessage`/`CoinNewsCrypto`); reuses the BDK tx path (`WalletManager.publish*` → `WalletEngine.publishData`). Optimistic local copies (`PendingCoinNewsStore`) until indexed; votes are **first-wins** (locked after a successful vote). CoinNews txs are marked in Activity and get a kind-header + collapsible-detail sheet. Story detail = chat-style composer, vote pill, threaded comments. Still TODO: trust-minimized client-side sig/ItemID verification; richer tx-detail content (decoded comment text — see memory). Full design/status in `docs/coinnews-integration.md`.
 
 ---
 
@@ -436,8 +435,7 @@ UI-level flows come later via **`skip-ui-automation`** (`skip app launch` + Maes
 
 ```bash
 # iOS: open in Xcode, run the Darwin app target (or scripts/run-ios-sim.sh / run-ios-device.sh).
-# Android: Skip generates the Gradle project; run from Android Studio or:
-skip android run        # confirm against current Skip CLI
+# Android: Skip generates the Gradle project; run from Android Studio or scripts/run-android.sh (below).
 
 # FAST Android dev loop (scripts/run-android.sh): build + install + launch on connected devices.
 # ~7min → ~2min clean / ~1min warm by passing `--no-ios --arch aarch64`: `skip export` otherwise
@@ -447,23 +445,24 @@ skip android run        # confirm against current Skip CLI
 #   scripts/run-android.sh --debug    # skips R8; faster build but runtime is laggy (Swift -Onone)
 #   ARCH=x86_64 scripts/run-android.sh   # Intel emulator;  ARCH=all = every ABI (real Play release)
 
-# Tests (see §11):
-swift test                              # fast: transpiled JUnit on host JVM via Robolectric (both platforms)
-ANDROID_SERIAL=emulator-5554 swift test # instrumented on a real emulator (needed for real-BDK tests)
+# Tests (see §11). Root `swift test` is BROKEN on SwiftPM 6.4 — use these:
+(cd Packages/WalletService && JAVA_HOME=/opt/homebrew/opt/openjdk@25 xcrun swift test)   # WalletService: host + Robolectric (both platforms)
+(cd Packages/WalletService && ANDROID_SERIAL=emulator-5554 JAVA_HOME=/opt/homebrew/opt/openjdk@25 xcrun swift test)   # instrumented (real-BDK tests)
+xcodebuild test -scheme AppTestsTmp -destination 'platform=macOS' -skipPackagePluginValidation -skipMacroValidation   # app tests (gitignored temp scheme)
 # Verify the BDK seam on BOTH a sim and an emulator before merging anything touching WalletService.
 ```
 
-**Definition of done for any WalletService / view-model change:** tests written in the same PR; `swift test` (Robolectric) green; and for anything crossing the BDK seam, the real-BDK integration suite passes on an iOS simulator *and* an Android emulator against a test network (L2L Signet).
+**Definition of done for any WalletService / view-model change:** tests written in the same PR; the WalletService (Robolectric) and app test runs above green; and for anything crossing the BDK seam, the real-BDK integration suite passes on an iOS simulator *and* an Android emulator against a test network (L2L Signet).
 
 ---
 
 ## 14. Open items to confirm
 
 1. Brand **accent** — ✅ DONE (2026-06-13): real eCash amber `#E8A84A` (rgb 232,168,74) wired into `accent`/`accentTint`/`accentHover` colorsets. STILL PENDING: the rest of the ecash.com surface/text tokens (the `bg*`/`text*` families are still placeholders) and confirming the `netTestnet` badge color.
-2. Vendor `ecash-logo.svg` into the repo and produce the Android vector-drawable variant (see §8 Brand assets).
+2. **Logo — ✅ DONE:** `ecash-logo.svg` vendored as a PNG imageset (`logo.imageset`), which renders on Android too; no vector drawable needed (see §8 Brand assets).
 3. **Type system — ✅ DONE (revised 2026-09-30):** **Satoshi** (display/headings, replaced Space Grotesk per ecash.com/brand) + **JetBrains Mono** (body/labels/mono). PENDING: move body copy to Satoshi per the brand.
 4. **Skip-safe `DESIGN.md` revision — ✅ DONE (2026-06-14):** rewritten to the as-built system (SwiftUI-native colors, Material Symbols, two fonts, real amber accent, every-network-chipped, stock chrome).
-5. Default backends **per network** for `NetworkRegistry`: Bitcoin mainnet endpoint, and L2L Signet / eCash endpoints for the fork.
+5. Default backends **per network** — ✅ RESOLVED: bundled in `NetworkRegistry` (Bitcoin, L2L Signet, eCash mainnet `esplora.ecash.ninja`), overridable by the remote config (`dev.ecash.com/config`) and Settings.
 6. **eCash network representation in BDK — ✅ RESOLVED (`docs/key-derivation.md`):** eCash keeps Bitcoin's exact chain params, so `.ecashMainnet` maps to `Network.bitcoin` with no custom `Params` or forked binding; the fork is told apart by backend, fork height and the replay lock-time stamp (`NetworkRegistry`).
 7. eCash chain params — ✅ RESOLVED: HRP `bc` (unchanged from Bitcoin), network magic `eca5dcb7` (remote config), unit **ECX** / `szat`, fork height 973,728, replay lock-time 499,999,998 (`NetworkRegistry`, `docs/real-ecash-fork-transition.md`).
 8. Min OS floors **resolved (2026-06)**: **iOS 26** (`.iOS("26.0")` + `IPHONEOS_DEPLOYMENT_TARGET=26.0`; ≈75–86% of active iPhones depending on measure, climbing — chosen to commit to the DESIGN.md iOS-26 design) and **Android API 28** (Skip Fuse floor, emitted `minSdkVersion=28`, ≈93.5% reach). macOS host stays `.v14`. Note: `.v26` is unavailable at `swift-tools-version: 6.1`, so the manifest uses the string form `.iOS("26.0")`.

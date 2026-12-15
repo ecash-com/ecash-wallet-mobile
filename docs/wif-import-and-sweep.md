@@ -13,8 +13,9 @@
 > wallet now gets accounts on **both coin-type-`0'` mainchains, eCash mainnet + Bitcoin**
 > (`WalletManager.importPrivateKey`; §5.3). **Still not built:** WIF QR-scan (the field is paste-only)
 > and the imported-key provenance warning. "Move all funds" was **dropped** — send-max covers it.
-> Original plan (2026-07-17). Feasibility **confirmed against our pinned
-> bdk-swift/bdk-android 2.3.1** — no Rust, no binding changes (§2). Companion to
+> Original plan (2026-07-17). Feasibility **confirmed against our then-pinned
+> bdk-swift/bdk-android 2.3.1** — no Rust, no binding changes (§2); still holds on 3.2.0 (WIF
+> derivation byte-identical, `BDKUpgradeGoldenTests`, 2026-12-14). Companion to
 > `docs/custom-derivation-path-import.md`; both are "bring legacy Bitcoin into eCash" features but
 > different mechanisms. **Design (decided 2026-07-17): import the WIF as a persistent single-key
 > wallet** — the user sees the coins and sends wherever they want via the **normal Send flow**. No
@@ -58,7 +59,7 @@ send:    normal flow — TxBuilder → PSBT (built watch-only)
   → sign-on-demand: load WIF → pkh(<WIF>) private wallet (in-memory) → sign → broadcast → to any addr
 ```
 
-APIs all present in 2.3.1: `Descriptor(descriptor:network:)` (@2833), `Wallet(...)`/`createSingle`,
+APIs all present in 2.3.1 (and 3.2.0, where it is `Descriptor(descriptor:networkKind:)`): `Descriptor(descriptor:network:)` (@2833), `Wallet(...)`/`createSingle`,
 `DescriptorSecretKey`/`fromString`, plus our existing send path. bdk_wallet has legacy-sighash tests.
 **No FFI fork, no Rust.** Moving funds out is just the **normal Send** (send-max to any address) — no
 special sweep code needed.
@@ -146,8 +147,8 @@ is compressed.)
 
 ### 5.5 Address reuse (accepted for v1)
 A single-key wallet reuses its one `1…` address (receiving more, change on sends). That's a privacy
-tradeoff inherent to a single key — acceptable for a claim-and-spend wallet; the "move all" option
-lets a user consolidate into an HD/segwit wallet if they care.
+tradeoff inherent to a single key — acceptable for a claim-and-spend wallet; a send-max lets a user
+consolidate into an HD/segwit wallet if they care.
 
 ### 5.6 "Move all funds" (optional) — NOT BUILT, dropped
 ~~`drainWallet().drainTo(dest)` → sign → broadcast; fold into the destination via `applyBroadcast`
@@ -156,14 +157,15 @@ If the destination is another in-app wallet, its history updates optimistically.
 Send-max in the normal Send flow (`WalletEngine.sweep`, the BDK drain) covers it; no wallet-menu action.
 
 ### 5.7 Sighash / replay caveat
-P2PKH signing assumes **standard Bitcoin legacy sighash, no BCH-style `SIGHASH_FORKID`**. Our notes
-say eCash has no replay protection — **confirm against the fork spec**; a forkid would change the
-sighash preimage and stock BDK signing wouldn't validate.
+P2PKH signing assumes **standard Bitcoin legacy sighash, no BCH-style `SIGHASH_FORKID`**.
+**Resolved:** eCash uses the standard sighash (no forkid) — proven by the 2026-07-28 drynet3 split
+of a WIF-imported P2PKH coin. Replay protection is eCash's opt-in `nLockTime` marker, which we stamp
+on every eCash tx (`docs/key-derivation.md` §2).
 
 ### 5.8 Shared-key note (product)
 Whoever sees a WIF controls its coins. If WIFs are ever distributed in a shared doc rather than
-privately, surface a gentle "anyone with this key can take these — move them soon" hint and make
-"Move all funds" prominent. If delivered privately 1:1, keep-as-wallet is fine as-is.
+privately, surface a gentle "anyone with this key can take these — move them soon" hint pointing at
+send-max. If delivered privately 1:1, keep-as-wallet is fine as-is.
 
 ## 6. Decisions (made 2026-07-17)
 
@@ -206,7 +208,7 @@ privately, surface a gentle "anyone with this key can take these — move them s
   `BDKWalletEngineFactory`/`Descriptors` (single-key `pkh` public + signing), `KeyStore` (store/load a
   WIF — same interface as a mnemonic string), `WalletStore` DTO (persist key-type),
   `WalletError` (WIF-scrubbed cases).
-- Tests: WalletService WIF/descriptor/vector + persistence tests + `ImportPrivateKeyViewModelTests`.
+- Tests: WalletService WIF/descriptor/vector + persistence tests + `ImportViewModelTests` (private-key kind).
 - No `NetworkRegistry`/consensus changes.
 
 ## 9. Relationship to the derivation feature

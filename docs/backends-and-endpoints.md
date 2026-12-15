@@ -8,8 +8,8 @@
 > is commented out so it doesn't confuse users: there's no bundled Tor, it needs a user-run SOCKS5
 > (Orbot on Android; nothing reachable on iOS), and the real Tor route + `.onion` remote-DNS is
 > **unverified**. Re-enable by uncommenting the Privacy section in `NetworkSettingsScreen` once
-> verified (§7). **CBF** (own-node, P2P) and **embedded Tor** are **v2**. See CLAUDE.md §6 and
-> [[wallet-and-network-model]].
+> verified (§5a). **CBF** (own-node, P2P) and **embedded Tor** are **v2**. See CLAUDE.md §6 and
+> `docs/seed-container-model.md`.
 
 ## 1. How sync works today
 
@@ -33,9 +33,11 @@ Bitcoin Core's JSON-RPC has **no general address index**, so a descriptor wallet
 Core RPC. All backends return the **same chain data** (same UTXOs/txs — it's one blockchain); they
 differ in *mechanism* and *privacy*.
 
-## 2. Backend choices in BDK (bdk-swift 2.3.1 binding)
+## 2. Backend choices in BDK (bdk-swift 3.2.0 binding; same shape as 2.3.1)
 
-The FFI binding exposes three clients — **no bitcoind-RPC client**:
+The FFI binding exposes three clients — **no bitcoind-RPC client**. Since 3.x both index clients also
+take optional timeouts — `ElectrumClient(url:socks5:timeout:retry:validateDomain:)`,
+`EsploraClient(url:proxy:timeout:)` — which we don't pass yet (relevant to §5a's proxy-error item):
 
 | Backend | Client | URL form | Notes |
 |---|---|---|---|
@@ -161,8 +163,9 @@ Code to restore: uncomment the Privacy `Section` + `proxyValueLabel` in `Network
 
 ## 7. Open questions
 
-1. Persist overrides in **UserDefaults** (simple, app-owned) or the `FileWalletStore`? (Leaning
-   UserDefaults — it's app config, not wallet data.)
+1. ~~Persist overrides in **UserDefaults** or the `FileWalletStore`?~~ **Decided: UserDefaults**,
+   keyed per network (§5).
 2. Validation depth — a cheap reachability probe vs. a full test sync before saving.
-3. Default `kind` inference by scheme vs. an explicit stored `kind` field (leaning scheme-inference
-   for the canonical form, explicit picker in the UI).
+3. ~~Default `kind` inference by scheme vs. an explicit stored `kind` field?~~ **Decided: explicit** —
+   `NetworkParams.defaultBackendKind` for bundled defaults, the Electrum/Esplora picker for overrides
+   (§4).

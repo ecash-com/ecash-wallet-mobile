@@ -51,12 +51,12 @@ hairline `border`, `Radius.md`) — the same look as `TxDetailSheet`'s cards.
 │ Dashboard                            │  large nav title
 │                                      │
 │ ECX PRICE                            │  ── 1. Hero price card (as built 2026-11-09)
-│ $128.31                              │     ECX from eCash.com's price API, big mono — no 24h
-│ Volume-weighted across ECX markets   │     change (the API has none); explainer line, text1
+│ $128.31   ▲ 2.4%                     │     ECX from eCash.com's price API, big mono + 24h
+│ Volume-weighted across ECX markets   │     change (since 2026-11-11, §11); explainer line, text1
 │ updated 15:25 · eCash.com            │     freshness + source
 │                                      │
-│ NETWORK · BETANET                    │  ── 2. Network metrics: 2×2 grid (header names the live
-│                                      │     network; reads MAINNET after the fork)
+│ NETWORK · MAINNET                    │  ── 2. Network metrics: 2×2 grid (header names the live
+│                                      │     network; read BETANET before 2026-10-29)
 │ ┌───────────────┐ ┌───────────────┐  │
 │ │ Block height  │ │ Tx · 24h      │  │     label (sm, text2) + value (mono 20)
 │ │ 971,335       │ │ 97,726        │  │     each tile tappable → methodology sheet
@@ -79,13 +79,13 @@ hairline `border`, `Radius.md`) — the same look as `TxDetailSheet`'s cards.
 │ 02 Oct  Sidecoin Ships First …       │
 │                                      │
 │ MARKETS                        See ›│  ── 6. Compact market list (ECX first, source "eCash.com",
-│ eCash     ECX   $0.12       —        │     then BTC, BCH, BSV, BTCB2 — XEC dropped 2026-11-05)
+│ eCash     ECX   $128.31   ▲ 2.4%     │     then BTC, BCH, BSV, BTCB2 — XEC dropped 2026-11-05)
 │ Bitcoin   BTC   $83,196   ▼ 3.7%     │     one row each: name, ticker, price, 24h %
 │ Bitcoin Cash BCH  $301.4  ▼ 4.7%     │
 │ …                                    │
 │                                      │
 │ RELEASES                             │  ── 7. Node + wallet versions
-│ L1 node  betanet v31.1.0 · ca64033   │
+│ L1 node  mainnet v31.1.0 · ca64033   │
 │ Wallet   v1.3.0                      │
 │                                      │
 │ Sidechains                        ›  │  ── 8. Row → existing SidechainsScreen
@@ -115,7 +115,8 @@ Each section loads and fails **on its own** — a down price source never blanks
 - **Cached data, refreshing:** show the cache; the "updated …" line reads "updating…".
 - **Refresh failed, cache present:** keep the numbers, the line turns `warning`: "updated 2 h ago · couldn't refresh".
 - **Failed, no cache:** one-line "Unavailable" in `text2` with a retry. No zeros: a missing number must never render as `0`.
-- **CoinNews with no indexer on this network:** "CoinNews isn't live on Betanet yet." (see §8, O1).
+- **CoinNews with no indexer on this network:** "Coin News isn't live on eCash yet." — shown on the
+  dashboard's own network only; elsewhere the section is hidden when there's no indexer (§10, 2026-12-15).
 
 ### 3.5 Methodology sheet
 
@@ -169,19 +170,19 @@ every 5 min while the tab is visible (the site's cadence).
 
 All verified live 2026-10-07. Notes:
 
-- **Quotes are in USDT (Gate, NonKYC) and USD/USDC (DexScreener).** Show "$" and say "USDT-quoted"
-  in the Markets footnote rather than converting.
+- **Quotes are in USDT (Gate, NonKYC) and USD (eCash.com).** Show "$" and say "USDT-quoted"
+  in the Markets footnote rather than converting. *(DexScreener's USD/USDC quotes: superseded — §10, §11.)*
 - **Market cap is dropped.** Exchanges don't publish circulating supply, and computing it ourselves
   per chain is a project of its own. Volume and 24h % are what the tickers give us.
-- **ECX implied price** = wbECX price × ratio. The reference uses ×50 ("using 20M ECX") — **confirm
+- *(Superseded — §11.)* **ECX implied price** = wbECX price × ratio. The reference uses ×50 ("using 20M ECX") — **confirm
   the ratio and its meaning before shipping** (O2). Shown as the headline with the wbECX price and
   source underneath, so the derivation is never hidden. *(Superseded: since 2026-11-09 the headline
   is the eCash.com price API's ECX quote, §11.)*
 - The existing `PriceProvider`/Bitfinex path (Bitcoin wallet fiat display) is **untouched**. "The
   dashboard's market data is separate" is no longer fully true (2026-11-09): eCash mainnet and Thunder
   mainnet fiat lines use the same `EcashPriceProvider` the dashboard card reads (`PriceProviderRegistry`).
-- Refresh: on appear + pull + every 60 s while visible. Gate allows 200 req/10 s and DexScreener
-  300/min, so per-device polling is far below the limits.
+- Refresh: on appear + pull + every 60 s while visible. Gate allows 200 req/10 s (and DexScreener,
+  no longer used, 300/min), so per-device polling is far below the limits.
 
 ### 4.3 News — `news.ecash.com/rss.xml`
 
@@ -198,9 +199,10 @@ RSS 2.0, ~60 items, `ttl` 15 min. Per item: `title`, `link`, `guid`, `pubDate` (
 ### 4.4 CoinNews
 
 Unchanged client (`CoinNewsV1Client` via `CoinNewsEndpointRegistry`). The section shows the top 3 of
-the "Top" feed for the **dashboard's** network. Betanet currently publishes no indexer
-(`coinnews: null` in the live config) → empty-state copy until one is turned on via remote config (O1).
-At the fork it follows the dashboard to mainnet like everything else.
+the "Top" feed for the **selected wallet's** network wherever it has an indexer (L2L Signet today), and
+an empty-state note on the dashboard's own network, eCash mainnet, whose config entry publishes
+`coinnews: {url: null}` (revised 2026-12-15, `DashboardCoinNewsGate`; originally it followed the
+dashboard's network — §10).
 
 ### 4.5 Releases
 
@@ -225,6 +227,12 @@ release needed, and no window where users see betanet numbers labelled as mainne
   `docs/real-ecash-fork-transition.md`.
 
 ## 5. Architecture
+
+(original plan, as of 2026-10-07 — as built: `DashboardNetwork` + `DashboardDataSource` (no
+`DashboardSources`), `EcosystemNewsClient` (not `NewsFeedClient`), `MarketClient` with Gate + NonKYC
+only (no `DexScreenerSource`; ECX via `Pricing/EcashPriceProvider`), `DashboardNetworkScreen` (not
+`NetworkDetailScreen`); components `MetricTile`, `MetricInfoSheet`, `BlockActivityBars`,
+`EcosystemNewsRow`, `MarketRow`, `DashboardSectionHeader` under `Components/`)
 
 ```
 Dashboard/                          (app module, Fuse native — no WalletService/BDK involvement)
@@ -251,6 +259,8 @@ Components/
 
 ## 6. Phases
 
+(history, as of 2026-10-07 — all phases done)
+
 | Phase | Scope | Rough size |
 |---|---|---|
 | **S1 — spikes** | `FoundationXML` on Fuse-Android; confirm the ECX ratio (O2); confirm no swap links are OK with the business | ½ day |
@@ -274,7 +284,7 @@ Android emulator (fonts, bars and `List`s fail silently on Android — check by 
 
 | # | Question | Default if unanswered |
 |---|---|---|
-| O1 | **CoinNews on betanet:** there's no indexer, so the section is empty on the default network. Stand one up, or have the CoinNews section follow the *selected wallet's* network instead of the dashboard's network? | Follow the dashboard's network; show "not live on Betanet yet" |
+| O1 | **CoinNews on betanet:** there's no indexer, so the section is empty on the default network. Stand one up, or have the CoinNews section follow the *selected wallet's* network instead of the dashboard's network? | Follow the dashboard's network; show "not live on Betanet yet". **Revised 2026-12-15: follows the selected wallet's network (§10).** |
 | O2 | **ECX implied price:** what exactly does "wbECX × 50, using 20M ECX" mean, and is it a number we want headlining the dashboard? | CLOSED 2026-10-29: the card and the wbECX row were removed with betanet. No ECX price until real ECX is listed on a keyless venue (Gate.io and NonKYC had no ECX market that day). **Closed for good 2026-11-09:** ECX comes from eCash.com's own price API (`dev.ecash.com/price`), §11 |
 | O3 | Mainnet explorer URL at the fork (Oct 31) — needed for the config flip | CLOSED 2026-10-29: `https://explorer.ecash.ninja` (verified: `/api/blocks/tip/height`, `/api/v1/blocks`, `/api/mempool`), releases channel `mainnet` (`releases.ecash.com/L1-ecash-bitcoin/mainnet/latest/release.json`, same fields). Bundled as `DashboardNetwork.mainnet` |
 | O4 | Should the Wallet tab's fiat price for eCash wallets use the same wbECX source? | No — out of scope here |
@@ -289,7 +299,13 @@ Ecosystem / Development tabs, and any buy/swap/trade entry point (§3.6).
 
 - **TPS = tx·24h ÷ 86,400**, not ÷ the window's span (§4.1). That's the reference dashboard's
   definition (97,726 → 1.131), so the two agree.
-- **CoinNews shows only while the selected wallet is on the dashboard's network** (O1) — betanet now,
+- **REVISED 2026-12-15 (`DashboardCoinNewsGate`): CoinNews follows the selected wallet's network.** It shows
+  wherever that network has an indexer (L2L Signet today; eCash mainnet once the config publishes one —
+  it publishes `coinnews: {url: null}`), titled with the network's name, plus the "isn't live on eCash
+  yet" note on the dashboard's own network. Hidden on Bitcoin and Thunder. The original rule below kept
+  it to the dashboard's network only, so with no mainnet indexer it never showed real posts and Signet
+  never saw it.
+- *(Original, superseded:)* **CoinNews shows only while the selected wallet is on the dashboard's network** (O1) — betanet now,
   mainnet after the flip (`DashboardNetwork.walletNetwork`, same id allow-list as backend routing). From
   a Bitcoin, Signet, alphanet or Thunder wallet the section is hidden entirely. Reading and posting are
   per-network and need a wallet on that network; `NewsScreen` binds to the selected wallet. On betanet
@@ -308,7 +324,7 @@ Ecosystem / Development tabs, and any buy/swap/trade entry point (§3.6).
   ignores `.firstTextBaseline` in `HStack`s (news rows use `.top`).
 - **Open still (2026-11-10):** only O5 (attribution — sources are credited inline). O2 and O3 are
   closed (§8, §11).
-- **wbECX moved off DexScreener (2026-10-07, same day as release):** DexScreener stopped returning the
+- *(Superseded 2026-10-29 — §11.)* **wbECX moved off DexScreener (2026-10-07, same day as release):** DexScreener stopped returning the
   Orca pool (`"pairs": null` for the pool, the token and a search), so the ECX price card read
   "Unavailable" everywhere. Now Jupiter's price API (aggregated price + 24h change) with Orca's own pool
   API for volume, and Orca's pool price as the fallback when Jupiter is down (inverted only after
@@ -324,8 +340,8 @@ Ecosystem / Development tabs, and any buy/swap/trade entry point (§3.6).
 - **ECX price card and the wbECX market row removed.** wbECX was wrapped *betanet* ECX; real ECX is
   not listed on Gate.io or NonKYC (checked that day). The Markets table (BTC/BCH/BSV/BTCB2; XEC removed 2026-11-05) stays.
   Jupiter/Orca code is gone — `git log -S wbECX` to recover it if an ECX market appears there.
-- Betanet and alphanet are no longer referenced by the dashboard. CoinNews still follows the selected
-  wallet's network, as before.
+- Betanet and alphanet are no longer referenced by the dashboard. (CoinNews: see the 2026-12-15 revision
+  above.)
 - **2026-11-09 — ECX price is back, from eCash.com.** The headline card and the first Markets row read
   `https://dev.ecash.com/price` (`EcashPriceProvider`, shared with the eCash-mainnet and Thunder-mainnet
   fiat lines): USD, volume-weighted across the ECX markets it tracks, labelled "eCash.com". It

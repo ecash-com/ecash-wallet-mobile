@@ -78,8 +78,10 @@ You can test on your own device with either:
 - **Free team expiry:** if the app stops launching after ~7 days, just Run again from Xcode.
 - `skip devices` lists the connected iPhone (via `devicectl`) so you can confirm it's seen.
 - `skip app launch` still targets the **simulator** — for the physical device, run from Xcode or
-  use **`scripts/run-ios-device.sh`** (auto-detects the connected device, builds with the Android
-  leg disabled, then installs + launches via `xcodebuild` → `xcrun devicectl`).
+  use **`scripts/run-ios-device.sh`** (builds with the Android leg disabled, then installs +
+  launches via `xcodebuild` → `xcrun devicectl`). Caveat: it takes the **first UUID row** from
+  `xcrun devicectl list devices`, which can be a simulator — check the `▸ Device:` line it prints.
+  Device builds also fail on a Mac with no Apple account signed into Xcode (step 2).
 
 ## Team ID is not committed (set it locally)
 
@@ -111,7 +113,8 @@ No signing ceremony — a physical Android device is just another `adb` target:
 
 1. Phone: **Settings → Developer Options → USB debugging** on; plug in; tap **Trust**.
 2. `skip devices` (or `adb devices`) to confirm it shows.
-3. Build + install:
+3. Build + install — `scripts/run-android.sh` (release build, installs + launches on connected
+   devices), or by hand:
    ```bash
    skip export --debug
    adb install -r .build/skip-export/ECashWalletMobile-debug.apk

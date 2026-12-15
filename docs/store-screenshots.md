@@ -1,6 +1,6 @@
 # Store screenshots — shot list
 
-**For:** App Store Connect + Google Play · **Written:** 2026-09-09 · **App version:** 1.5.0 (46) (refreshed 2026-11-10)
+**For:** App Store Connect + Google Play · **Written:** 2026-09-09 · **App version:** 1.5.3 (51) (refreshed 2026-12-15)
 
 The copy is done (`Darwin/fastlane/metadata/`, `Android/fastlane/metadata/`). This is the shooting
 script for the images, which are the last thing standing between us and a submittable listing.
@@ -43,7 +43,7 @@ resizing step and no resampling blur.
 
 **Two things that size does not cover:**
 
-- **iPad**, if we keep `TARGETED_DEVICE_FAMILY = "1,2"` — that needs its own 13" set at 2064 × 2752.
+- **iPad**, if it is ever re-enabled (`TARGETED_DEVICE_FAMILY = "1,2"`) — that needs its own 13" set at 2064 × 2752.
   This is the strongest practical argument for §0's iPhone-only option: it's the difference between one
   set and two.
 - **The Play feature graphic** (1024 × 500), which is a landscape *design* — logo, wordmark, one line on
@@ -249,9 +249,9 @@ Android/fastlane/metadata/android/en-US/images/featureGraphic.png    # 1024 x 50
 Android/fastlane/metadata/android/en-US/images/icon.png              # 512 x 512
 ```
 
-`images/featureGraphic.png` and `images/icon.png` already exist (2026-11-10); only the two screenshot
-directories are missing — `Darwin/fastlane/screenshots/en-US/` is absent and `…/phoneScreenshots/` is
-an empty directory — `mkdir -p` the Darwin one.
+`images/featureGraphic.png` and `images/icon.png` already exist (2026-11-10); only the screenshots are
+missing — `Darwin/fastlane/screenshots/` is empty (no `en-US/` yet) and `…/phoneScreenshots/` is an
+empty directory — `mkdir -p` the Darwin `en-US/` one.
 
 ## 5. Raw captures, or framed?
 

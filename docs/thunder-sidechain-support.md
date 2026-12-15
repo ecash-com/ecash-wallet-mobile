@@ -1,10 +1,11 @@
 # Thunder sidechain support — research + plan
 
-> Status: **BUILT** (updated 2026-11-10). Source-backed notes on how L2L's **Thunder** sidechain
+> Status: **BUILT** (updated 2026-11-10; live-endpoint facts checked 2026-12-15, §8e). Source-backed notes on how L2L's **Thunder** sidechain
 > (`github.com/LayerTwo-Labs/thunder-rust`) handles keys/addresses/signing/transactions, and what this
 > wallet does about it. **Bottom line: Thunder shares NOTHING with Bitcoin's crypto — BDK cannot touch
 > it, so it is a second, parallel wallet engine, built as ONE cross-platform Swift stack** (FROST
-> ristretto255 Schnorr over vendored libsodium `Packages/Ristretto255` + vendored BLAKE3 + a ristretto
+> ristretto255 Schnorr over vendored libsodium `Packages/Ristretto255` + vendored BLAKE3
+> (`Packages/SwiftBlake3`, BLAKE3 C 1.8.9) + a ristretto
 > "bip32ish" deriver + Borsh, all native on iOS + Android via Skip Fuse) **rather than Rust FFI.**
 > `swift-crypto` is used only for SHA-256/SHA-512/HMAC now (the ed25519 era is history — §9).
 >
@@ -242,7 +243,8 @@ Notes:
 - **Cross-platform Swift crypto vs Rust FFI — ✅ DECIDED pure-Swift.** The spike PASSED (swift-crypto +
   SwiftBlake3 build on iOS + Android); the full key/Borsh/authorization stack is built + tested. We are
   NOT adopting the dev's `thunder_types`/FFI crate — we keep the hand-written Swift Borsh (matched to
-  `transaction.rs`). Owed: one `borsh::to_vec` golden-vector cross-check vs the dev's crate before sends.
+  `transaction.rs`). ~~Owed: one `borsh::to_vec` golden-vector cross-check vs the dev's crate before
+  sends.~~ Done 2026-08-01, re-pinned against v0.18.1 (§8, §9).
 - **Presentation UX — ✅ RESOLVED (2026-11-10):** Thunder is an account of the seed wallet, nested
   under its parent mainchain in the network switcher (§5c).
 - **Deposit/withdrawal flows — ✅ BUILT:** withdrawal = `ThunderService.withdrawToMainchain` (a
@@ -250,6 +252,10 @@ Notes:
   *mainchain* M5 built by the BDK engine (`docs/sidechain-deposits.md`; built, not yet proven on-chain).
 
 ## 8b. The decided flow — thin node, pure-Swift client (2026-07-23)
+
+(history, as of 2026-07-23 — every ⏳ below has since shipped: `get_utxos`/`get_stxos`,
+`ThunderCoinSelector`, `ThunderRPCClient` (§8c, §8d); signing is FROST ristretto255 since 0.18, not
+ed25519 (§9))
 
 **Agreed with the Thunder dev.** The node is a **UTXO source + relay**; the phone does everything else
 locally with our pure-Swift stack. NO node-side coin-selection (that was an earlier proposal — see §8c
@@ -377,21 +383,24 @@ All of `Sources/ECashWalletMobile/Thunder/`. Pure Swift; no `thunder_types`/FFI 
   are marked unspendable — consensus refuses to let anyone spend them (thunder-rust `f585f25`) — so they
   are excluded from both balance and coin selection.
 - **`ThunderRPCClient`** — JSON-RPC 2.0 with positional params and an injected `fetch`, so every path is
-  unit-tested against canned JSON with no server. Endpoint resolves per call via
-  `manager.backendURL(for: .thunder)`, so a Settings override applies without rebuilding the service.
+  unit-tested against canned JSON with no server. Endpoint resolves per call (today via
+  `ThunderService.makeBackend(network)`, per wallet's network since 2026-11-10), so a Settings
+  override applies without rebuilding the service.
 - **`ThunderCoinSelector`** — largest-first. Thunder's only consensus rule here is
   `value_in >= value_out` (`NotEnoughValueIn`) — no min-relay floor, no vbyte/weight concept — so the fee
   is the exact canonical Borsh size × sat/byte with a 1-sat floor, and change worth less than the output
   it would occupy is folded into the fee instead of creating uneconomic dust.
-- **`ThunderAddressIndexStore`** — the revealed index is now **persisted** per wallet. Thunder has no
-  watch-only xpub (all-hardened SLIP-0010), so the app is the only thing that knows how far down the
+- **`ThunderAddressIndexStore`** — the revealed index is now **persisted** per wallet. There is no
+  BDK-style revealed-SPK store for Thunder (and at the time, no watch-only xpub either — all-hardened
+  SLIP-0010; since 0.18 a cached account key derives addresses, §9), so the app is the only thing that knows how far down the
   chain a wallet has gone; if that counter reset on relaunch we would re-issue published addresses
   (privacy) and sync only a shallow prefix, making funds at a high index *look* missing. Sync scans
   `0 ..< revealed + 20`; change goes to a fresh index, never back to an input's address.
 - **`ThunderService`** — `balance` (cached from the last sync, since `WalletOps.balance` is synchronous),
   `sync`, `send`, `sweep`. Spent coins are evicted from the cache after submit so an immediate second
-  send cannot reselect them. `pendingBalance` is **0 by design**: `get_utxos` reads the node's state,
-  which has no mempool view, so a just-submitted tx appears at the next sync after it is mined.
+  send cannot reselect them. `pendingBalance` was **0 by design** on the node RPC: `get_utxos` reads
+  the node's state, which has no mempool view, so a just-submitted tx appears at the next sync after
+  it is mined. (On the Esplora index it reports unconfirmed outputs since 2026-09-30 — §8e.)
   `transactions()` originally threw `.historyUnavailable` (distinct from `.backendUnavailable`, so the
   UI could say "not available yet" rather than "can't reach the node"); **no longer thrown** since
   `get_stxos` shipped — history comes from the sync cache (`ThunderError.swift` keeps the case). `splitToSelf` throws
@@ -450,9 +459,11 @@ faithful to it — so a sync is one request per address instead of one for the w
 - **Worth asking the operator for a multi-address route.** It is a small addition on their side and
   would take a sync back to a couple of round trips.
 
-**No mempool**, ever: `/address/{a}/txs/mempool` is always `[]` and `/mempool` is all zeros. Same as the
-node RPC (`get_utxos` reads connected-block state only), so `pendingBalance` stays honestly 0 — not a
-regression, but not fixed either.
+~~**No mempool**, ever: `/address/{a}/txs/mempool` is always `[]` and `/mempool` is all zeros.~~
+**Mempool since 2026-09-30:** the index reports `mempool_stats` (`ThunderEsploraTypes.swift`), and
+`ThunderService.pendingBalance` shows unconfirmed incoming + our own change from it (`pendingCache`).
+Those coins aren't spendable until mined (the node rejects an output not yet in its utreexo
+accumulator). The node RPC path still has no mempool view and reports 0.
 
 **Trust.** One indexer sees the whole address window and is taken at its word for balances. That is the
 same trust the node RPC already required, and the endpoint stays overridable in Settings.
@@ -501,8 +512,8 @@ positions) or ZSide (shielded outputs).
 
 `revealedIndex` is local device state — a UserDefaults integer. A wallet **restored onto a new phone
 starts at 0**, so the old fixed `revealed + gap limit` window covered only indices 0…20 and a wallet
-used further down its chain would show a partial balance. Thunder has no watch-only xpub and no
-BDK-style revealed-SPK store to recover the count from, so the app has to go and look — and the cheap
+used further down its chain would show a partial balance. Thunder has no BDK-style revealed-SPK
+store to recover the count from (the cached account key derives addresses, but not how many were used), so the app has to go and look — and the cheap
 `/address/{a}` probe is what finally makes looking affordable.
 
 `ThunderService.discoverWindow` applies BIP44's rule: keep walking in gap-limit batches while any
@@ -546,15 +557,15 @@ window.
   caches by `chainKey` (betanet keeps the bare wallet id). On 2026-11-10 the mainnet enforcer
   (`seed.ecash.eu.com/enforcer`) reported slot 9 active since height 978,324 with a funded treasury,
   while the mainnet index still held no blocks — the `.indexEmpty` path below applies there too.
-- ⏳ **The live index holds no blocks yet.** `/blocks/tip/height` answers 404 *"the index holds no
-  blocks yet"*; `/fee-estimates` and the `/drivechain/*` routes work (an enforcer is attached), and the
-  address routes answer zeros. That case is handled as `ThunderBackendError.indexEmpty` → an empty sync
-  rather than a connection error, but nothing on this path has met real indexed data.
-- ⏳ **Open with the operator — written up in `docs/drivechain-esplora-request.md`**: when the index
-  syncs and against which chain; a batch address route
-  (nice-to-have, not blocking); rate limits; whether the enforcer behind `/drivechain/*` is permanent;
-  and whether a human-facing explorer will exist (`explorerTxTemplate` currently points at the index's
-  own JSON `/tx` route).
+- ✅ **The mainnet index holds blocks** (checked 2026-12-15: `/blocks/tip/height` = 671, slot 9's
+  treasury funded). Until it did, `/blocks/tip/height` answered 404 *"the index holds no blocks yet"*,
+  handled as `ThunderBackendError.indexEmpty` → an empty sync rather than a connection error. The
+  betanet host `seed.beta.ecash.eu.com` did not answer (checked 2026-12-15).
+- ⏳ **Open with the operator — written up in `docs/archive/drivechain-esplora-request.md`** (when
+  the index syncs is answered — above). Still open: a batch address route (nice-to-have, not
+  blocking); rate limits; whether the enforcer behind `/drivechain/*` is permanent; and whether a
+  human-facing explorer will exist (`explorerTxTemplate` currently points at the index's own JSON
+  `/tx` route).
 
 ## 8. Bottom line
 
@@ -585,9 +596,9 @@ with `swift-crypto` for SHA/HMAC only — plugged into the per-network engine ab
   running `borsh::to_vec()` on thunder-rust's own `types::Transaction` (branch `2026-07-24-refactor`)
   and pinned in `ThunderBorshTests` — a simple Regular/Value tx, and one covering a **Deposit**
   outpoint + **Withdrawal** output. Bytes and txids match exactly.
-- ⏳ **Before real funds:** a live endpoint with data to run against. Both wire layers are still
-  exercised only against stubbed JSON. The indexes are `seed.beta.ecash.eu.com/thunder` (betanet,
-  retired) and `seed.ecash.eu.com/thunder` (mainnet; held no blocks on 2026-11-10 — §8e).
+- ⏳ **Before real funds:** a live end-to-end send / withdraw on mainnet. The indexes are
+  `seed.beta.ecash.eu.com/thunder` (betanet, retired; did not answer, checked 2026-12-15) and
+  `seed.ecash.eu.com/thunder` (mainnet; holds blocks, checked 2026-12-15 — §8e).
 
 ## 9. Key port to thunder-rust 0.18 — FROST ristretto255 (DONE, commit `1c1dba7`, 1.2.1)
 

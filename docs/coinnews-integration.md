@@ -84,10 +84,11 @@ do build → sign → broadcast; this adds an `OP_RETURN` output and an author s
   gives the raw 32-byte private key (cross-platform), but bdk-ffi has no raw Schnorr / priv→pub. So
   we pull a secp256k1 lib into `WalletService` via the same `#if` seam as bdk-swift/bdk-android
   (DECIDED — not the Rust/bdk-ffi route for now, though sidechain work may force that later):
-  - **iOS:** `swift-secp256k1` (21-DOT-DEV, industry standard), product **`P256K`**, `~0.23.2`.
+  - **iOS:** `swift-secp256k1` (21-DOT-DEV, industry standard), product **`P256K`**, `~0.23.2` when
+    decided; `upToNextMinor(from: "0.25.1")` now (`Packages/WalletService/Package.swift`).
     `schnorrsig` is in its DEFAULT traits, so no trait wiring needed.
   - **Android:** `fr.acinq.secp256k1:secp256k1-kmp-jni-android:0.23.0` (Maven), via `skip.yml`
-    (was 0.17.3 when decided; pinned at 0.23.0 as of 2026-11-10).
+    (was 0.17.3 when decided; pinned at 0.26.0 as of 2026-12-15, `skip.yml`).
   - Both wrap audited libsecp256k1; Golden Rule §1 (never hand-roll signing) upheld.
 - Comments/Votes sign **BIP-340 Schnorr over a per-type tagged hash**
   (`tagged_hash("CoinNews/Vote", typetag ‖ target_id)`, `tagged_hash("CoinNews/Comment", parent_id ‖
@@ -95,7 +96,7 @@ do build → sign → broadcast; this adds an `OP_RETURN` output and an author s
   (CryptoKit iOS / `java.security.MessageDigest` Android under `#if SKIP`).
 - Stories/Topics are **unsigned** — Phase 1 codec (`CoinNewsCodec`, app module) + the OP_RETURN
   publish path (`WalletEngine.publishData` / bridged `WalletManager.publishOpReturn`) are **BUILT &
-  spec-vector-tested** (2026-06-15). Comment/Vote (signed) is Phase 2, in progress.
+  spec-vector-tested** (2026-06-15). Comment/Vote (signed, Phase 2) are built too — §7.
 
 ### 3.3 Relay policy — the 111-byte problem
 - A **Vote/Comment is 111 bytes** of `OP_RETURN`, above the **80-byte** standard relay default. The

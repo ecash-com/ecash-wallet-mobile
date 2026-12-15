@@ -1,5 +1,8 @@
 # Importing a BitWindow wallet — design record
 
+> **Archived 2026-12-15.** BitWindow import was declined (2026-06-29). Kept for the verified
+> master→l1 derivation in §2.
+
 > **Status: DECLINED for now (2026-06-29) — kept as reference.** Not worth building: too few users
 > coming from BitWindow to justify it, AND **BitWindow is collapsing `master` = `l1`** going forward,
 > so the mismatch self-resolves on newer BitWindow versions. The in-app "Importing from BitWindow?"

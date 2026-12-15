@@ -173,7 +173,7 @@ entropy : 12 words → digest[0..<16]     (128 bits)
 mnemonic: BDK  Mnemonic.fromEntropy(entropy)
 ```
 
-`Mnemonic.fromEntropy(entropy: Data)` is verified present in bdk-swift 2.3.1 (binding line 5796) and
+`Mnemonic.fromEntropy(entropy: Data)` is verified present in bdk-swift 3.2.0 (binding line 6446; also in 2.3.1) and
 comes from the same UniFFI core as bdk-android, so both platforms share it. **BDK does the BIP39 word
 mapping and checksum — we never touch either** (Golden Rule §1).
 
@@ -733,8 +733,9 @@ create path since 2026-10-21 — see §7, issue #20.)
 **Steps 3–6 are BUILT** (2026-09-07): `EntropyDerivation` (WalletService), `EntropyAccumulator` /
 `TypedEntropySource` / `EntropyViewModel` / `EntropyGridView` (app), the `Mnemonic.fromEntropy` create
 path, and the screen wired behind Create → Advanced. Builds and runs on iOS; Android APK builds clean.
-554 tests green (348 app + 206 WalletService). Remaining: 7 (typed-mode polish) and 8 (confirm-step
-hex display), plus the physical-device drag measurement.
+554 tests green (348 app + 206 WalletService). *(Since then: step 8 done, typed mode (7) removed, and
+the Advanced toggle removed — the grid is the only create path, 2026-11-10. Remaining: the
+physical-device drag measurement.)*
 3. `EntropyDerivation` — pure, golden-vector tested. No UI. ✅
 4. `EntropyAccumulator` — accounting + structural checks, pure, tested. ✅
 5. `WalletManager.createWallet(entropyField:)` through `Mnemonic.fromEntropy`. ✅

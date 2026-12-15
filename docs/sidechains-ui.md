@@ -4,9 +4,10 @@
 icon, Activity deposit labels), verified live on iOS + Android against betanet. Deposits (§3c) are
 now BUILT as a dedicated flow pushed from the detail screen ("Deposit to Thunder"), not yet proven
 on-chain. **Withdrawals are BUILT** (2026-11-10 status): `SidechainWithdrawScreen` + `WithdrawOptionsSheet`
-over `ThunderService.withdrawToMainchain` (`ThunderService.swift:~269`); the **fast withdrawal** option
+over `ThunderService.withdrawToMainchain` (`ThunderService.swift:~300`); the **fast withdrawal** option
 is built but switched off (`FastWithdrawalConfig.isEnabled = false` → shows "Coming soon",
-`WithdrawOptionsSheet.swift:~55`). `s9_` paste routing in Send and deposit-to-self (§5) are not built. Real-fork transition: `docs/real-ecash-fork-transition.md`.
+`WithdrawOptionsSheet.swift:~55`). **Deposit-to-self (§5) is built** ("one of my wallets" picker on
+`SidechainDepositScreen`, `SidechainDestinations.deposit`); `s9_` paste routing in Send is not. Real-fork transition: `docs/real-ecash-fork-transition.md`.
 Originally a design-only doc. The data layer it sits on **is** built:
 `EnforcerClient` / `EnforcerFetching` / `EnforcerEndpointRegistry` (`Sources/ECashWalletMobile/Drivechain/`),
 live-verified on betanet. Deposit mechanics and the safety rules the UI enforces are in
@@ -55,8 +56,10 @@ similar names have.
 - The deposit action itself joins **Send**, because it is a send (§3).
 
 Gate every sidechain surface on `EnforcerEndpointRegistry.isAvailable(on: wallet.network)`. That
-means betanet and eCash mainnet today (`.ecashMainnet` has a bundled enforcer URL, reachability
-unverified — `docs/sidechain-deposits.md` §3); alphanet stays off while its host serves betanet's chain.
+means betanet and eCash mainnet today (`.ecashMainnet`'s enforcer is live, checked 2026-12-15 —
+`docs/sidechain-deposits.md` §3a′); alphanet stays off while its host serves betanet's chain.
+Observation (checked 2026-12-15): the remote config now also publishes a Signet enforcer, and the
+config override wins, so Signet likely gets sidechain surfaces at runtime — UNSURE whether intended.
 
 ```
 ┌─────────────────────────────────┐
@@ -151,6 +154,9 @@ Reached from the Home row. One screen, two sections.
   "about 2 weeks"). It's an estimate, and the copy says so.
 
 ### 3c. Deposit = Send with a sidechain destination
+
+(history, as of 2026-09-29 — as built, the deposit is its own flow pushed from the detail screen,
+not a Send destination type; see `docs/sidechain-deposits.md` header)
 
 The deposit is the Send flow with one new destination type. It inherits the auth gate, fee tiers,
 nav lock, broadcast and `applyBroadcast` for free, and there's no second money path to keep safe.
@@ -262,17 +268,19 @@ is selected, and the wallet-list rows show a balance line per account.
 
 ## 6. Build order (UI)
 
-1. `SidechainsViewModel` over `EnforcerFetching`, with mock-driven tests: list, proposals, stale /
+1. ✅ `SidechainsViewModel` over `EnforcerFetching`, with mock-driven tests: list, proposals, stale /
    unreachable states, tip-hash refetch.
-2. Sidechains list + detail (read-only). This is shippable on its own, because it shows real,
+2. ✅ Sidechains list + detail (read-only). This is shippable on its own, because it shows real,
    live state and nothing can go wrong with money.
-3. Material Symbols icon for sidechains (`account_tree` or `lan`), via the `.symbolset` workflow.
-4. Activity classifier + row (read-only).
+3. ✅ Material Symbols icon for sidechains (`account_tree` or `lan`), via the `.symbolset` workflow.
+4. ✅ Activity classifier + row (read-only).
 5. Deposit destination type in Send, `s9_` paste routing, review copy. Gated on the engine work in
-   `sidechain-deposits.md` §7.3–4.
-6. Thunder deposit-to-self (§5).
+   `sidechain-deposits.md` §7.3–4. **As built:** the deposit and its review copy are a dedicated flow
+   (`SidechainDepositScreen`), not a Send destination; `s9_` paste routing in Send is still not built.
+6. ✅ Thunder deposit-to-self (§5) — the "one of my wallets" picker on the deposit screen.
 
-Steps 1–4 carry no money risk and can ship while the engine's output-ordering problem is solved.
+Steps 1–4 carry no money risk and could ship while the engine's output-ordering problem was solved
+(it was, by the bdk 3.2.0 upgrade, 2026-12-14).
 
 ## 7. Open questions
 
@@ -280,5 +288,6 @@ Steps 1–4 carry no money risk and can ship while the engine's output-ordering 
 2. Should the Sidechains screen list sidechains the app **can't** do anything with yet (everything
    but Thunder has no wallet engine)? The recommendation is yes, since depositing works for all of
    them and a user may hold a BitNames wallet elsewhere, but lead with Thunder.
-3. Thunder balance on the eCash Home (§5)?
+3. ~~Thunder balance on the eCash Home (§5)?~~ Decided by the seed-container model (§5): the wallet
+   shows the selected account.
 4. Icon per sidechain: does `dev.ecash.com/config` grow an `icon` field, or do we bundle a few?

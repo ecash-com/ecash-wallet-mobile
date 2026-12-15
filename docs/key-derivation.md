@@ -9,8 +9,9 @@ BIP84. **eCash is Bitcoin at the wallet/address/derivation layer**, so our exist
 coin-type `0'`/`1'` + HRP `bc`/`tb` is already correct — no change needed.
 
 ⚠️ The real open work is no longer *derivation* but **network SAFETY**: because eCash shares
-Bitcoin's network magic AND address format AND xpubs, there is **no replay protection** and an eCash
-address is indistinguishable from a Bitcoin address. See §2b — that's what still needs design.
+Bitcoin's network magic AND address format AND xpubs, an eCash address is indistinguishable from a
+Bitcoin address, and replay protection is only **opt-in and one-directional** (an `nLockTime`
+marker we stamp on every eCash tx — §2). See §2b — that's what still needs design.
 
 This file is the decision record for how the wallet derives keys. Keep it in sync with
 `Descriptors.swift` / `NetworkRegistry.swift` and CLAUDE.md §6/§14.
@@ -39,7 +40,8 @@ m / 84' / 1' / 0' / 0 / *
 **Settled choices and why:**
 - **Purpose 84' (BIP84 native SegWit).** Lowest fees, universal bech32 support, first-class in BDK.
   Alternatives: 44' (legacy `1…`), 49' (nested SegWit `3…`), 86' (Taproot `bc1p…`). Taproot is the
-  only one worth a future, deliberate upgrade (privacy / richer scripts); not v1.
+  only one worth a future, deliberate upgrade (privacy / richer scripts); bip86 is available via
+  Advanced import (§4), the default stays 84'.
 - **Testnet coin-type `1'`** for L2L Signet (Testnet4 / regtest were removed 2026-06-19). SLIP-44
   reserves `1'` for *all* testnets. Uncontroversial.
 - **Receive vs change on separate branches** (`/0/*` vs `/1/*`) so change never reuses a handed-out
@@ -51,7 +53,7 @@ m / 84' / 1' / 0' / 0 / *
 
 ---
 
-## 2. The open question: eCash coin-type + address format
+## 2. How eCash coin-type + address format were settled (was the open question)
 
 eCash is the **Layer Two Labs Bitcoin hardfork** at block **973,728** (activated 2026-10-29) that activates
 Drivechain (BIP300/301) via CUSF and **airdrops eCash 1:1 to BTC holders**. The wallet needs three
@@ -121,9 +123,9 @@ signet"; default net set to **signet** in `3b961d75`) settles the derivation que
 **Conclusion:** L2L's own wallet treats eCash as **vanilla Bitcoin** at the key/address layer.
 That confirms **Option A** below, and it means our existing `Descriptors` (BIP84) +
 `NetworkRegistry` (coin-type `0'`/`1'`, HRP `bc`/`tb`) are **already aligned with the reference
-implementation** — no derivation change needed. Note their fork is still on **signet/testnet4**
-pre-fork (no distinct "eCash mainnet" network yet), which is why eCash *mainnet's* final HRP/params
-are the one thing still to confirm from the chain itself (see §5 / the `mainchain` dig).
+implementation** — no derivation change needed. (At the time their fork was still on
+**signet/testnet4** pre-fork, so eCash *mainnet's* final HRP/params were confirmed separately from the
+chain itself — §2b; resolved: HRP `bc`, Bitcoin params, CLAUDE.md §14 #7.)
 
 ### 2b. What the eCash node actually uses (chain-level primary source) — and the safety fallout
 
@@ -217,7 +219,8 @@ share magic + addresses + xpubs), so the open items are safety + plumbing, not d
 - [x] **eCash Esplora endpoints** for `NetworkRegistry` — mainnet `esplora.ecash.ninja`
       (`.ecashMainnet`, bundled) overlaid by the remote config at `https://dev.ecash.com/config`. The
       fork went live at block 973,728 on 2026-10-29; development ran on alphanet/betanet before.
-- [ ] **Network-safety design** (the real work, given no replay protection + identical addresses):
+- [ ] **Network-safety design** (the real work, given opt-in, one-directional replay protection +
+      identical addresses):
       bind each wallet hard to its network's backend; never cross or auto-fallback to a BTC endpoint;
       enforce Golden Rule §6 on backend identity. (The "keep the app eCash-only" clause was reversed —
       §2b.3; the two mainnets live as accounts of one seed, `docs/seed-container-model.md`.)
@@ -238,7 +241,7 @@ share magic + addresses + xpubs), so the open items are safety + plumbing, not d
   bitcoinjs networks, standard BIP84 `m/84'/0'/0'`/`m/84'/1'/0'`, zpub/vpub `04b24746`/`045f1cf6`.
 - L2L BIP300/301 specs: <https://github.com/LayerTwo-Labs/bip300_bip301_specifications> — consensus
   only; address/derivation explicitly left to the sidechain/chain author.
-- eCash fork / 1:1 airdrop / block 964,000 / Drivechain via CUSF:
+- eCash fork / 1:1 airdrop / block 964,000 (the announced figure; the actual fork height is 973,728) / Drivechain via CUSF:
   <https://www.livebitcoinnews.com/layertwo-labs-announces-bitcoin-fork-ecash-airdrop-planned-for-btc-holders/>
 - Replay-protection concern between BTC and eCash:
   <https://www.coindesk.com/tech/2026/05/02/bitcoin-s-hazardous-airdrop-why-developers-are-warning-against-paul-sztorc-s-ecash-fork>

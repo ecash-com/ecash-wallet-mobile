@@ -1,5 +1,11 @@
 # Security Assessment: ecash-com/ecash-wallet-mobile
 
+> **Archived 2026-12-15.** A point-in-time external review (2026-08-01), kept for the record. Some
+> facts are out of date (it predates BDK 3.2.0, the 2026-11-11 spend policy, the real-fork replay
+> lock time 499,999,998, and the move of the config to `dev.ecash.com/config`). Its open items are
+> tracked in `docs/key-storage.md` (auth-bound keys) and `docs/coinnews-integration.md` (read-side
+> signature verification).
+
 **Date:** August 1, 2026  
 **Scope:** Static code review of the public GitHub repository (README, architecture docs, core WalletService source files, tests). This is a **read-only code review**, not a dynamic penetration test or formal audit.  
 **Assessor:** Kimi Chat (AI-assisted analysis)  

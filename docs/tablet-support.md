@@ -14,7 +14,8 @@ reviewer running it on an iPad — where nothing has ever been laid out.
 
 - **iPhone-only → iPad later is free.** Flip `TARGETED_DEVICE_FAMILY` back to `"1,2"` in
   `Darwin/ECashWalletMobile.xcodeproj/project.pbxproj` (two sites: Debug and Release), add the iPad
-  screenshot set, ship.
+  screenshot set, ship. (`Darwin/ECashWalletMobile.xcconfig` still says `1,2`, but the target-level
+  pbxproj value overrides it — that's why the pbxproj is the switch.)
 - **iPad → iPhone-only after shipping is NOT.** Removing iPad support once App Store iPad users have
   the app takes it away from them, which Apple treats as a downgrade. We only ever put iPad-capable
   builds (≤18) on TestFlight, never the store, so nothing is stranded. Keeping it that way is the
@@ -54,7 +55,7 @@ Measured, not assumed (2026-09-10):
 
 | | count |
 |---|---|
-| `.frame(maxWidth: .infinity)` — stretch to fill | **106** (re-counted 2026-11-10 with `grep -rn "frame(maxWidth: .infinity" Sources/ECashWalletMobile`; was 19 at 1.0.0 build 19) |
+| `.frame(maxWidth: .infinity)` — stretch to fill | **111** (re-counted 2026-12-15 with `grep -rn "frame(maxWidth: .infinity" Sources/ECashWalletMobile`; was 106 on 2026-11-10, 19 at 1.0.0 build 19) |
 | `maxWidth: <number>` — content width caps | **0** |
 | `horizontalSizeClass` / size-class awareness | **0** |
 
@@ -64,8 +65,8 @@ marooned in the centre of an enormous field, and list rows whose text sits at on
 line. Nothing *breaks* — it's all `VStack`s and `List`s, which reflow fine — it just looks like a phone
 app inflated, which is exactly what a reviewer means by "not designed for iPad".
 
-The shell is a stock `TabView` with no `NavigationStack` at the root (`MainTabView` — Home presents
-sheets and covers rather than pushing). That's good news: there's no navigation architecture to unpick,
+The shell is a stock `TabView`; the Wallet (Home) tab has no `NavigationStack` (`MainTabView` — Home
+presents sheets and covers rather than pushing), and Activity / Dashboard each wrap a plain one. That's good news: there's no navigation architecture to unpick,
 because there's barely any.
 
 ## The work, in order of value
@@ -76,10 +77,10 @@ One modifier applied at each screen's root: constrain content to a readable meas
 centre it. A phone is narrower than the cap, so it's unaffected — the change is invisible on iPhone and
 transforms the iPad. Do this before anything else and re-evaluate; it may well be enough to ship.
 
-Best done as a single `Theme`-level modifier (e.g. `readableWidth()`) rather than 106 edits, so there's
+Best done as a single `Theme`-level modifier (e.g. `readableWidth()`) rather than 111 edits, so there's
 one place to tune the number and one place to make it size-class-aware later.
 
-**2. Audit the 106 stretch sites** (count as of 2026-11-10; caps and `horizontalSizeClass` are still 0). Some *should* still fill (list rows, dividers); others (primary
+**2. Audit the 111 stretch sites** (count as of 2026-12-15; caps and `horizontalSizeClass` are still 0). Some *should* still fill (list rows, dividers); others (primary
 buttons, the amount keypad, the entropy pad) want the cap. This is judgement per site, not mechanical.
 
 **3. The entropy pad specifically.** `EntropyGridView` is a 12×8 grid sized to the available space —

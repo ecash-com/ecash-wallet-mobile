@@ -37,20 +37,24 @@ adds spent outputs.
 | Sweep / send-max | `drainWallet()` + `drainTo(script)` | consolidation building block (§5) |
 | Fees | `feeRate` / `feeAbsolute` | |
 
-**The one limitation:** the automatic *coin-selection algorithm* isn't pluggable over the UniFFI
-bindings. In Rust you can swap Branch-and-Bound / LargestFirst / OldestFirst or write a custom
-`CoinSelectionAlgorithm`; through `bdk-swift`/`bdk-android` you get the default (BnB) for *automatic*
-selection. This is a non-issue for coin control: `manuallySelectedOnly()` + `addUtxo` gives 100%
-control when the user wants it.
+**The one limitation:** a *custom* coin-selection algorithm isn't pluggable over the UniFFI
+bindings. The built-in ones are: bdk-swift/bdk-android 3.2.0 expose
+`TxBuilder.coinSelection(CoinSelectionAlgorithm)` with `branchAndBound` (default) / `largestFirst` /
+`oldestFirst` / `singleRandomDraw`. Writing our own `CoinSelectionAlgorithm` is Rust-only. This is a
+non-issue for coin control: `manuallySelectedOnly()` + `addUtxo` gives 100% control when the user
+wants it.
 
-> **TODO (verify) — partly resolved (2026-11-10):** `drainWallet()` / `drainTo(script:)` are
-> confirmed in use (`WalletEngine.sweep` / `splitToSelf`) and so is `addForeignUtxo(outpoint:psbtInput:…)`
-> (the deposit path), alongside `unspendable`. `addUtxo` / `manuallySelectedOnly` / `changePolicy`
-> still need the one-time check against the pinned `bdk-swift`/`bdk-android` ~2.3.x before building.
+> **Verified (2026-12-15):** `drainWallet()` / `drainTo(script:)` are in use (`WalletEngine.sweep` /
+> `splitToSelf`), and so are `addForeignUtxo(outpoint:psbtInput:…)` (the deposit path) and
+> `unspendable`. `addUtxo` / `addUtxos` / `manuallySelectedOnly` / `changePolicy` (plus
+> `doNotSpendChange` / `onlySpendChange`) are present in the pinned bdk-swift 3.2.0 binding.
 
 ## 3. Data-model changes
 
-BDK stores **no** labels or freeze state (`metadata-is-app-owned`). So:
+BDK stores **no** labels (`metadata-is-app-owned`). For freezing, bdk 3.x adds wallet-persisted
+**outpoint locks** (`Wallet.lockOutpoint` / `unlockOutpoint` / `listLockedUnspent` — locked coins are
+never auto-selected); an alternative to the app-owned `frozen` flag below — decide before building.
+So:
 
 - **Enrich `Utxo`** (`WalletService/Models.swift`) to expose what `LocalOutput` already has:
   confirmations / chain position, address, keychain, derivation index. **Bridged-surface rule:**

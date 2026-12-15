@@ -9,8 +9,9 @@ byte for byte, where every input to building one comes from, and the order it wa
 - `WalletEngine.depositToSidechain` → `prepareDeposit`: fetches the treasury's previous tx from the
   wallet's OWN backend and verifies script + value (Esplora also refuses an already-spent
   treasury), builds with the treasury as a foreign input (`SKIP REPLACE` for bdk-android's
-  `Input`), rebuilds until the output order is valid (≤32, rejected builds cancelled), shape-checks
-  before signing and again before broadcast. Five new `WalletError` cases.
+  `Input`), builds once with `TxOrdering.untouched` (treasury, address OP_RETURN, change — since the
+  bdk 3.2.0 upgrade, 2026-12-14; before that it rebuilt until the order was valid), shape-checks
+  before signing and again before broadcast, refusing a build that fails. Five new `WalletError` cases.
 - Plumbing: `WalletManager` → `WalletOps` / `WalletManagerOps` / `WalletFacade`; Thunder refuses.
 - App: `SidechainDepositAddress` (unwrap + checksum + slot check), `SidechainDepositViewModel`,
   `SidechainDepositScreen` pushed from the sidechain detail screen.
@@ -18,8 +19,9 @@ byte for byte, where every input to building one comes from, and the order it wa
   app-side parser + view-model suites. Robolectric compile of the engine and an Android release
   build pass.
 
-**Not done:** the §7.6 on-chain proof on betanet (the ship gate), `s9_` paste routing in plain
-Send, the Thunder deposit-to-self destination, CTIP chaining through the mempool (§4c).
+**Not done:** the §7.6 on-chain proof (the ship gate), `s9_` paste routing in plain Send, CTIP
+chaining through the mempool (§4c). (Deposit-to-self IS built: the "one of my wallets" picker on
+`SidechainDepositScreen`, rows from `SidechainDestinations.deposit`.)
 Deliberate deviation from `docs/sidechains-ui.md` §3c: the deposit is its own flow (like Split
 coins), not a Send destination type. It reuses Send's fee tiers and the same auth gate.
 
@@ -47,8 +49,8 @@ no mainchain node, no new server endpoints. The earlier research concluded depos
 direction"; that was before the drivechain-esplora index existed and before BitWindow shipped an
 enforcer-free builder we could read.
 
-One real obstacle remains, and it is in our BDK binding, not the protocol: **bdk-ffi 2.3.1 does not
-expose output ordering** (§4).
+The one real obstacle was in our BDK binding, not the protocol: **bdk-ffi 2.3.1 did not expose output
+ordering** (§4). Resolved 2026-12-14 by the 3.2.0 upgrade (`TxOrdering.untouched`, §4a).
 
 ## 2. What a valid deposit is
 
@@ -198,15 +200,17 @@ most of the time.
 
 | Network | Enforcer | State |
 |---|---|---|
-| Betanet | `seed.beta.ecash.eu.com/enforcer` | ✅ live |
+| Betanet | `seed.beta.ecash.eu.com/enforcer` (bundled) | was live 2026-09-29; did not answer (checked 2026-12-15). The config now points betanet at `https://enforcer.beta.ecash.ninja`, which answers (checked 2026-12-15) |
 | Alphanet | `seed.alpha.ecash.eu.com/enforcer` | ❌ **serves betanet**: identical tip hash, `activationHeight` 967,680 (betanet's fork, not alphanet's 963,648). Same misrouting as its `/drivechain` index |
-| Real ECX | `seed.ecash.eu.com/enforcer` (BitWindow's default; bundled for `.ecashMainnet` in `EnforcerEndpointRegistry.swift:~25-30`, config `services.enforcer.url` overrides) | was not up 2026-09-29 / 2026-10-22; reachability still unverified (2026-11-10) |
-| L2L Signet | none found (`node.signet.drivechain.info/enforcer` is the website) | ❌ |
+| Real ECX | `seed.ecash.eu.com/enforcer` (BitWindow's default; bundled for `.ecashMainnet` in `EnforcerEndpointRegistry.swift:~25-30`, config `services.enforcer.url` overrides) | ✅ live (checked 2026-12-15: `GetChainTip` height 987,167; `GetSidechains` slots 8, 9, 24, 46, 47, 88, 98, 130, 131). Was not up 2026-09-29 / 2026-10-22 |
+| L2L Signet | none bundled (`node.signet.drivechain.info/enforcer` is the website). The config now publishes `https://enforcer.signet.drivechain.info`, which answers (checked 2026-12-15) | Observation: since the config override wins in `EnforcerEndpointRegistry`, sidechain surfaces likely turn on for Signet at runtime. UNSURE whether that's intended |
 
 **It wasn't in `drivechain.dev/config`** (now `dev.ecash.com/config`). BitWindow has `services.enforcer.url` in its *embedded*
-catalog (`netcatalog/networks.json`), but the live config omits it. Ask L2L to publish it. Until
-then, a per-network default in our registry, marked as a service URL (not consensus), with the
-config able to override it.
+catalog (`netcatalog/networks.json`), but the live config omitted it. **Now published** (checked
+2026-12-15) for `ecash`, `signet` and `betanet`, as an array — `services.enforcer: [{"url": …}]`;
+`RemoteEndpointConfig` decodes both the array and BitWindow's single object, first non-empty entry
+wins. The per-network registry default stays as the offline fallback, marked as a service URL (not
+consensus), with the config able to override it.
 
 **Trust:** this is a server's word about consensus state, the same trust we already place in the
 Esplora backend. The §5 validator bounds the damage. A lying enforcer can make a deposit fail (a
@@ -255,11 +259,11 @@ network (including `130 FreeBank`, which the config doesn't list anywhere). So:
 
 ## 4. Building it with BDK
 
-bdk-swift / bdk-android 2.3.1 can express the whole transaction. It mirrors the enforcer's own
-`create_deposit_psbt`, which is itself BDK:
+bdk-swift / bdk-android 3.2.0 can express the whole transaction (2.3.1 could too, except the output
+order). It mirrors the enforcer's own `create_deposit_psbt`, which is itself BDK:
 
 ```swift
-// Pseudocode — bdk-ffi 2.3.1 names.
+// Pseudocode — bdk-ffi 3.2.0 names (as built in `WalletEngine.buildDepositPsbt`).
 let ctipInput = Input(nonWitnessUtxo: ctipTx,           // Esplora /tx/{txid}/hex
                       finalScriptSig: Script(rawOutputScript: Data()),  // anyone-can-spend
                       /* everything else empty */)
@@ -267,6 +271,7 @@ let builder = TxBuilder()
     .addRecipient(script: treasuryScript(opcode, slot), amount: oldCtip + deposit)
     .addData(data: Data(bareAddress.utf8))
     .feeRate(feeRate)
+    .ordering(.untouched)                                // treasury, OP_RETURN, change — §4a
 builder = try builder.addForeignUtxo(outpoint: ctipOutpoint, psbtInput: ctipInput,
                                      satisfactionWeight: 0)   // enforcer uses ZERO too
 let psbt = try builder.finish(wallet: watchOnlyWallet)
@@ -275,7 +280,9 @@ let psbt = try builder.finish(wallet: watchOnlyWallet)
 The foreign input contributes the old CTIP value, so coin selection only has to find
 `deposit + fee` from our wallet — exactly as a normal send.
 
-### 4a. The blocker: output ordering
+### 4a. Output ordering (was the blocker; resolved 2026-12-14)
+
+(history, as of 2026-09-29, down to the "Done 2026-12-14" note at the end of this section)
 
 BDK's default `TxOrdering` is **Shuffle**. The enforcer calls `builder.ordering(custom)` to pin the
 OP_RETURN right after the treasury; **bdk-ffi 2.3.1 has no `ordering` method at all**. A shuffled
@@ -382,13 +389,13 @@ Test vectors: the real betanet tx in §2c, plus the enforcer's own `handle_m5_m6
    per network: ask L2L to publish `services.enforcer.url`; until then use a registry default,
    overridable by config.
 3. ✅ **BUILT — engine.** `WalletEngine.depositToSidechain(slot:address:amount:feeRate:)` — foreign CTIP input,
-   ordering via §4a option 2, validator gate, sign, broadcast, `applyBroadcast`. Bridged surface via
+   ordering via `TxOrdering.untouched` (§4a; was option 2's rebuild loop until 2026-12-14), validator gate, sign, broadcast, `applyBroadcast`. Bridged surface via
    `WalletManager`, signed types only (CLAUDE.md §5).
 4. ✅ **BUILT — real-BDK tests** (`DepositEngineTests`, host-only real BDK — not yet run as an
    Android instrumented suite): foreign-input signing (§4b), shape, first-deposit (`treasury: null`) path.
 5. ✅ **BUILT — UI** per §6 (`SidechainDepositScreen`, `SidechainDetailScreen`, `SidechainsScreen`).
 6. ⬜ **On-chain proof on betanet** with a small amount, confirmed credited via `/deposit/{txid}`,
-   before any release — the same bar split-coins had to clear. **NOT done (2026-11-10):** deposits
+   before any release — the same bar split-coins had to clear. **NOT done (2026-12-15):** deposits
    are built but unproven on-chain, so the feature stays behind this bar on real money.
 
 ## 8. Open questions
@@ -396,12 +403,15 @@ Test vectors: the real betanet tx in §2c, plus the enforcer's own `handle_m5_m6
 1. Does mainchain Esplora's `/outspend` report **mempool** spends? Decides whether we can chain onto
    pending deposits or must wait for confirmation.
 2. Will L2L add a first-class drivechain/enforcer URL to `dev.ecash.com/config`, and reconcile the
-   config's sidechain lists with the enforcer's active set (§3a)?
+   config's sidechain lists with the enforcer's active set (§3a)? **Partly answered:** the enforcer
+   URL is published since (checked 2026-12-15, §3a′); the sidechain-list reconciliation is still open.
 3. Minimum deposit: is there a sidechain-side dust floor below which a deposit is credited but
    unspendable?
-4. Ordering retries: with change, 1 in 3 shuffles is valid; without change (exact-amount spend),
-   1 in 2. Bound the retries (e.g. 32 → failure odds ≈ 10⁻⁶) and test both.
-5. Upstream: file the bdk-ffi `TxOrdering` request, the BitWindow `OP_NOP8` hardcode (§2a), and
+4. ~~Ordering retries: with change, 1 in 3 shuffles is valid; without change (exact-amount spend),
+   1 in 2. Bound the retries (e.g. 32 → failure odds ≈ 10⁻⁶) and test both.~~ Obsolete 2026-12-14:
+   no retries, deposits build once with `TxOrdering.untouched` (§4a).
+5. Upstream: ~~file the bdk-ffi `TxOrdering` request~~ (obsolete — shipped in bdk-ffi 3.0), the BitWindow `OP_NOP8` hardcode (§2a), and
    `seed.alpha.ecash.eu.com` serving betanet's escrow **and** enforcer (§3, §3a′).
 6. Will L2L commit to the hosted enforcer as a public, rate-limited service for mobile clients, and
-   stand one up for signet and real ECX? Does `SubscribeEvents` deliver over Connect/HTTP-1.1 (§3a′)?
+   stand one up for signet and real ECX? (Both now exist and are in the config, checked 2026-12-15;
+   the public/rate-limit commitment is still open.) Does `SubscribeEvents` deliver over Connect/HTTP-1.1 (§3a′)?

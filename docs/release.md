@@ -3,13 +3,14 @@
 > How the app is built, signed, and shipped to the **App Store / TestFlight** (iOS) and **Google
 > Play** (Android), via fastlane. Secrets are gitignored and supplied locally (templates committed).
 >
-> **Status (2026-11-10):** Version **1.5.0** (build **46**, `Skip.env`), under the **eCash orgs** (org
+> **Status (2026-12-15):** Version **1.5.3** (build **51**, `Skip.env`), under the **eCash orgs** (org
 > migration done — §5). iOS is **connected** (App Store Connect API key in place) → push via
 > `fastlane beta`. Android: the **upload keystore is wired** and produces a Play-grade **signed AAB**
 > (§2b, verified `CN=Layer Two Labs`); **Play is still NOT set up** — remaining is Play Console setup
 > (create app, App content section, manual first upload). Still also ships a sideload **APK** (arm64)
 > for ad-hoc testers (§2a). Play automation via fastlane needs the service-account JSON (not yet
-> created). *(Previous status 2026-08-13: 0.2.0 build 1, first release under the eCash orgs.)*
+> created). **Play upload is also blocked by BDK 3.2.0:** bdk-android 3.2.0's `libbdkffi.so` is 4 KB
+> page-aligned (bdk-ffi #1172), which Play rejects — wait for a fixed bdk-android (iOS unaffected). *(Previous status 2026-08-13: 0.2.0 build 1, first release under the eCash orgs.)*
 
 All fastlane commands run from the platform subdir: `cd Darwin` (iOS) / `cd Android` (Android).
 Bundle id / package = `com.ecash.mobile.wallet` (from `Skip.env`, shared by both) as of the 2026-08
@@ -97,6 +98,7 @@ How it was generated (only redo if the key is ever rotated — keep `keystore.jk
 ```
 scripts/build-apk.sh   # skip export --release; signs with keystore.properties when present
 # → .build/Android/app/outputs/bundle/release/app-release.aab   ← upload THIS to Play (not the §2a APK)
+#   (also copied to .build/dist/eCashWallet-<version>.aab)
 ```
 Verify it's signed with the upload key (not the debug key) before uploading:
 ```
@@ -126,7 +128,7 @@ collided with the already-uploaded 0.2.0(1). Always increment; Apple tolerates t
    Cloud project → create service account → grant release permissions → download JSON. Verify:
    `cd Android && fastlane run validate_play_store_json_key json_key:"fastlane/apikey.json"`.
 
-`targetSdkVersion` is **36** and `minSdkVersion` **28** (emitted automatically — both satisfy Play's
+`targetSdkVersion` is **37** and `minSdkVersion` **28** (emitted automatically — both satisfy Play's
 current new-app requirement of target ≥ 35).
 
 ### Lanes (`Android/fastlane/Fastfile`), once the above exist
@@ -159,10 +161,13 @@ Committed **templates**: `Darwin/fastlane/apikey.json.example`, `Darwin/Develope
   `CURRENT_PROJECT_VERSION` **manually in `Skip.env`** before each upload and **never reset it** (§2b —
   Play's `versionCode` must increase for the life of the app). No `increment_build_number` lane; the
   number is the single source for both stores.
-- **CI:** lanes are local-only today; wiring them into CI (with the secrets injected) is future.
+- **CI:** fastlane lanes are local-only today; CI (`.github/workflows/android-debug-apk.yml`) only
+  builds the sideload APK. Wiring the lanes into CI (with the secrets injected) is future.
+- **ProGuard:** release R8 needs `-keep interface kotlinx.coroutines.Job {...}`
+  (`Android/app/proguard-rules.pro`, added with Skip 1.9.26) — keep it.
 - **Store screenshots / privacy:** store copy exists on both sides (`Darwin/fastlane/metadata/en-US/`,
   `Android/fastlane/metadata/android/en-US/` incl. `featureGraphic.png` + `icon.png`); **screenshots
-  are still missing** (`Darwin/fastlane/screenshots/` absent, `…/images/phoneScreenshots/` empty —
+  are still missing** (`Darwin/fastlane/screenshots/` and `…/images/phoneScreenshots/` both empty —
   `docs/store-screenshots.md`), as are the privacy-nutrition / data-safety forms (2026-11-10).
 - **Android first manual upload** (see §2.1) before `fastlane release` can push.
 

@@ -35,7 +35,7 @@ anything behind a passphrase.
 
 ```swift
 // bdk-swift BitcoinDevKit.swift
-public convenience init(network: Network, mnemonic: Mnemonic, password: String?)
+public convenience init(networkKind: NetworkKind, mnemonic: Mnemonic, password: String?)   // 3.2.0 (2.3.1 took `network:`)
 ```
 
 `password:` is the BIP39 passphrase. We call this in **two** places in `BDKWalletEngineFactory`, both

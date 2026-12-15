@@ -1,5 +1,10 @@
 # drivechain-esplora — notes and one ask from a mobile wallet
 
+> **Archived 2026-12-15.** A one-off request to the sidechain Esplora operator (batch `/addresses`
+> route, plus Q1–Q4). Q1 is answered: the Thunder mainnet index holds blocks. The asks still open
+> are tracked in `docs/thunder-sidechain-support.md` §8e. The later withdrawal-bundle-contents ask
+> was made outside this repo and isn't recorded here.
+
 **To:** drivechain-esplora maintainer (`github.com/octobocto/drivechain-esplora`)
 **From:** eCash.com Wallet (mobile) · **Updated:** 2026-09-01
 **Against:** `master`, deployed at `https://seed.beta.ecash.eu.com/thunder` (betanet) and

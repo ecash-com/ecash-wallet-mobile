@@ -1,7 +1,7 @@
 # One wallet, many networks — the seed-container model
 
-> **Status:** 🟢 **Phase 1 BUILT 2026-11-05** (branch `seed-container`); **Thunder mainnet nested
-> 2026-11-10**; version bumped to **1.5.0 build 46** (`Skip.env`). Phase 2 (script types on demand)
+> **Status:** 🟢 **Phase 1 BUILT 2026-11-05** and merged to `main` (PR #23); **Thunder mainnet nested
+> 2026-11-10**; shipped from **1.5.0 build 46** (`Skip.env` is 1.5.3 build 51 as of 2026-12-15). Phase 2 (script types on demand)
 > and phase 3 (import auto-discovery) remain design. Requested by Paul (via Jake, 2026-11-04): a wallet should not
 > be tied to a network at creation. You create a wallet, it opens on eCash mainnet, and you switch
 > to Bitcoin, L2L Signet, or a sidechain from inside it. Script type should default to native segwit
@@ -78,7 +78,8 @@ which script type) they're looking at. One list entry, one phrase, one backup fl
   descriptors and relies on the Keychain phrase). The only non-HD case is a **WIF** wallet: one
   secp256k1 key, usable only on the coin-type `0'` chains, no Signet, no Thunder.
 - **BDK chain data is already namespaced per `(walletId × network)`**:
-  `BDKWalletEngineFactory.makePersister` writes `<walletId>-<network>.sqlite`, and `purgeChainData`
+  `BDKWalletEngineFactory.makePersister` wrote `<walletId>-<network>.sqlite` (it now opens the
+  account's explicit `storeName`; that name survives as `WalletAccount.legacyStoreName`), and `purgeChainData`
   removes every `<walletId>-*` file. Built 2026-06-14 for exactly this feature (the removed
   network-switching plan §4.2: the same seed on two coin-`1'` chains has identical scriptPubKeys, so
   sharing a store would corrupt UTXO accounting / cause `bad-txns-inputs-missingorspent`; a legacy
@@ -192,8 +193,8 @@ each script type is its own BDK wallet, own sqlite store, own sync. Consequences
 - **Home header / switcher:** the wallet switcher pill stays the *wallet* picker; a **network chip
   becomes tappable** and opens the network/sidechain switcher for the selected wallet. Switching:
   persist `selectedAccountId` → evict that wallet's cached engine → swap `AppState` to the target
-  account's cached state → `sync()` → `refreshPrice()`. The chip colour, unit label, explorer, HRP,
-  and the real-money send confirm all keep resolving from `NetworkRegistry` by the **selected
+  account's cached state → `sync()` → `refreshPrice()`. The chip colour, unit label, explorer and HRP
+  all keep resolving from `NetworkRegistry` by the **selected
   account's** network, so Golden Rule §6 holds without per-screen work.
 - **Receive / Send / Activity / tx detail:** operate on the selected account. "Send to one of my
   wallets" lists other **wallets'** accounts on the **same network** (not other wallets on any
@@ -228,7 +229,8 @@ new model's terms so nobody "simplifies" it away:
 - **WIF private-key import.** Import → Advanced → *Private key* stays. A WIF becomes a **wallet with
   `keyType = .wif`** whose only possible accounts are the coin-type `0'` mainchains (eCash mainnet,
   Bitcoin); both carry the same `pkh(<pubkey>)` descriptor, so switching between them needs no
-  secret. No Signet, no sidechains, no script type (`availableNetworks` enforces this). The live
+  secret. No Signet, no sidechains, no script type (`WalletManager.keyType(_:canLiveOn:)` enforces
+  this, feeding `availableMainchains` / `availableSidechains`). The live
   address preview on the import screen keeps working (it previews on the default network).
 - **"Claim your ECX."** The prominent card at the top of the wallet list (`WalletManagerSheet`)
   still opens the import screen in **claim mode**: private-key input only, no network picker, no
@@ -252,8 +254,9 @@ new model's terms so nobody "simplifies" it away:
   let one seed hold both chains since 2026-09-24 anyway. Replay is a property of the chains, not of
   how the app files the keys: a plain BTC spend of a pre-fork coin replays onto eCash regardless.
   The mitigations stay what they are — the eCash `nLockTime` replay marker on eCash sends (compiled
-  in), **split coins** for shared UTXOs, the orange/real-money chip and heavier confirm on *both*
-  mainnets. Switching between them must be visually loud: the chip flips colour, and the send
+  in), **split coins** for shared UTXOs, and the orange/real-money chip on *both* mainnets (the
+  heavier mainnet-only confirm was dropped 2026-11-10 — every send confirms once through review +
+  device auth). Switching between them must be visually loud: the chip flips colour, and the send
   review states the network (Golden Rule §7). **Never** auto-switch a wallet's network for the user.
 - **Wrong-network broadcast.** The switch is atomic (persist → evict → swap state → sync) and the
   send flow reads the network from the account it was opened on, carried in `SendViewModel`, so a
@@ -361,6 +364,11 @@ Document this in the release notes for the build that ships it.
 
 ## 7. Code shape
 
+*(Original plan, 2026-11; as built see §11. Names that differ: there is no `availableNetworks` /
+`availableAccounts` / `needsSecret` / `withSecret` / `engine(for:account:)` / `WalletNetwork.kind` —
+the build uses `availableMainchains` / `availableSidechains`, `enableNetwork` gated by `hasAccount` +
+`DeviceAuth`, `engine(for: wallet)` on the selected account, and `parentChain` / `isSidechain`.)*
+
 `WalletService` (bridged surface — signed types only, no `Date`):
 
 ```swift
@@ -429,7 +437,8 @@ Phase 1 ships alone as **1.5.0**. Bump `CURRENT_PROJECT_VERSION` as usual (never
   records never merge; records with identical `(network, scriptType, acct)` keep the newer; the plan
   is idempotent on re-run; descriptors and labels never appear in the plan's log string.
 - `availableNetworks` per key type (WIF ⇒ no Signet, no Thunder); sidechains listed under parent only.
-- `switchAccount` rejects an unknown target; throws `needsSecret` when the family isn't derivable.
+- `switchAccount` rejects an unknown target; a family that isn't derivable goes through
+  `enableNetwork` behind `DeviceAuth` (planned as a `needsSecret` throw; not built that way — §7).
 - `AppState`: switching network swaps balance/tx/sync state to the target account's cached values,
   never shows the previous network's numbers, triggers one sync.
 - `storeName` is explicit and stable across encode/decode; v2 JSON decodes with unknown future fields.
@@ -458,13 +467,17 @@ small real amount.
 ## 10. Open questions
 
 1. ~~Switcher UX: nested vs flat~~ — **decided nested** (Jake, 2026-11-04; §3.1).
-2. **Should the chip itself be the switch control**, or a separate row/button? A tappable chip is
+2. ~~**Should the chip itself be the switch control**, or a separate row/button?~~ **Decided (as
+   built, 2026-11-05):** the Home chip opens `NetworkSwitcherSheet`, current network marked, explicit
+   tap to switch. A tappable chip is
    discoverable but a mis-tap next to the balance is a network change; recommend the chip opens a
    sheet with the current network highlighted and an explicit tap to switch (no swipe/segmented).
-3. **Orphan Keychain entries — UNDECIDED (Jake, 2026-11-04: "not sure").** Phase 1 never purges
+3. **Orphan Keychain entries — DECIDED: (a), shipped in 1.5.0** (remove-wallet deletes an orphan
+   only if byte-identical to the wallet's own entry — `docs/key-storage.md` §7). Original note
+   (Jake, 2026-11-04: "not sure"): Phase 1 never purges
    them automatically (I1), so this does not block starting. What an orphan is: after a merge, the
    secondary record's Keychain entry still holds the *same phrase* the surviving entry holds — a
-   duplicate, not a different key. Options, to decide before phase 1 ships:
+   duplicate, not a different key. Options, as weighed before phase 1 shipped:
    - **(a) Leave them until remove-wallet** (phase 1 default). Cost: a stale duplicate of a phrase the
      user still has; remove-wallet purges both. Zero risk of deleting the only copy.
    - **(b) Proof-on-first-use purge**: delete the orphan only after the surviving entry has been
