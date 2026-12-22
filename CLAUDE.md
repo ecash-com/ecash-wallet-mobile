@@ -55,7 +55,7 @@ A native mobile Bitcoin wallet — **eCash.com Wallet** — for **eCash**, the L
 | UI | SwiftUI → Compose | Skip transpiles SwiftUI to Jetpack Compose |
 | Cross-platform | Skip — **Fuse app + Lite `WalletService`** | Decided 2026-06-11; see §5 |
 | Wallet engine (iOS) | `bdk-swift` (SPM, product `BitcoinDevKit`) | **3.2.0, pinned exact** (upgraded from 2.3.1 on 2026-12-14, `docs/bdk-upgrade.md`); precompiled `xcframework` |
-| Wallet engine (Android) | `bdk-android` (Maven `org.bitcoindevkit:bdk-android`) | **3.2.0**, in lock-step with bdk-swift; needs **NDK 27+**, **Kotlin 2.1.10+**. Its `libbdkffi.so` is 4 KB-aligned (bdk-ffi #1172) — **no Google Play upload until a fixed bdk-android ships** (iOS unaffected) |
+| Wallet engine (Android) | `bdk-android` (Maven `org.bitcoindevkit:bdk-android`) | **3.2.1** (2026-12-22) — same Rust core as bdk-swift 3.2.0; 3.2.1 only restores 16 KB page alignment of `libbdkffi.so` (bdk-ffi #1172; 3.2.0 was 4 KB-aligned, which Google Play rejects). Needs **NDK 27+**, **Kotlin 2.1.10+** |
 | Secure storage | SkipKeychain | iOS Keychain / Android Keystore |
 | Local storage | **BDK-owned SQLite** (chain data — UTXOs/txs/derivation state, per wallet via `Persister.newSqlite`) + **JSON `FileWalletStore`** (public wallet-list metadata) | **NOT SkipSQL** (removed — BDK owns its own store). Secrets → Keychain (above). Account/address labels are app-owned metadata (post-v1; see `docs/accounts-and-labels.md`). |
 | QR | **generate:** QRCodeGenerator (pure-Swift) · **scan:** SkipQRCode (Android ML Kit) / AVFoundation (iOS) | Receive QR + Send scanner; SkipQRCode is scan-only |
@@ -138,7 +138,7 @@ build:
   contents:
     - block: 'dependencies'
       contents:
-        - 'implementation("org.bitcoindevkit:bdk-android:3.2.0")'
+        - 'implementation("org.bitcoindevkit:bdk-android:3.2.1")'
 ```
 
 `Package.swift` (adds the iOS dependency, excluded from the Android build):

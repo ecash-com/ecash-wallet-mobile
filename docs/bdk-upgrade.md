@@ -2,17 +2,21 @@
 
 **Status:** ✅ upgraded to **bdk-swift / bdk-android 3.2.0** (bdk_wallet 3.2.1, uniffi 0.31.2),
 2026-12-14 — merged to `main` (`ff164c7`; dependency follow-up `f909333`) and shipped to TestFlight
-in 1.5.3 (50/51). Golden vectors, WalletService (host + Kotlin) and app suites green. **Still open
-before a Play upload / full release:** see the Gate below.
+in 1.5.3 (50–52). Golden vectors, WalletService (host + Kotlin) and app suites green. **bdk-android
+moved to 3.2.1 on 2026-12-22** — an Android-only packaging release (two commits over 3.2.0: the 16 KB
+alignment fix and the version bump; no Rust change), so bdk-swift stays at 3.2.0. **Still open before
+a full release:** the on-device send in the Gate below.
 
 ## Where we're pinned
 
 | | Pin | File |
 |---|---|---|
 | bdk-swift | `exact: "3.2.0"` | `Packages/WalletService/Package.swift` |
-| bdk-android | `3.2.0` | `Packages/WalletService/Sources/WalletService/Skip/skip.yml` |
+| bdk-android | `3.2.1` | `Packages/WalletService/Sources/WalletService/Skip/skip.yml` |
 
-Both move together: same Rust core, and the seam assumes identical APIs on both sides.
+Both move together: same Rust core, and the seam assumes identical APIs on both sides. (A patch
+release that touches only one platform's packaging, like bdk-android 3.2.1, can move alone — check
+the bdk-ffi diff contains no Rust change first.)
 
 ## How it was proven safe: golden vectors
 

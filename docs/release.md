@@ -9,8 +9,8 @@
 > (§2b, verified `CN=Layer Two Labs`); **Play is still NOT set up** — remaining is Play Console setup
 > (create app, App content section, manual first upload). Still also ships a sideload **APK** (arm64)
 > for ad-hoc testers (§2a). Play automation via fastlane needs the service-account JSON (not yet
-> created). **Play upload is also blocked by BDK 3.2.0:** bdk-android 3.2.0's `libbdkffi.so` is 4 KB
-> page-aligned (bdk-ffi #1172), which Play rejects — wait for a fixed bdk-android (iOS unaffected). *(Previous status 2026-08-13: 0.2.0 build 1, first release under the eCash orgs.)*
+> created). The BDK alignment blocker is cleared: bdk-android 3.2.0's `libbdkffi.so` was 4 KB
+> page-aligned (bdk-ffi #1172), which Play rejects; **bdk-android 3.2.1** (2026-12-22) fixes it. *(Previous status 2026-08-13: 0.2.0 build 1, first release under the eCash orgs.)*
 
 All fastlane commands run from the platform subdir: `cd Darwin` (iOS) / `cd Android` (Android).
 Bundle id / package = `com.ecash.mobile.wallet` (from `Skip.env`, shared by both) as of the 2026-08

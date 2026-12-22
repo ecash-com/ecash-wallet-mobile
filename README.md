@@ -33,7 +33,7 @@ take it under consideration. Bug reports are appreciated too.
 | Layer | Choice |
 |---|---|
 | Language / UI | Swift 6 · SwiftUI → Compose (Skip) |
-| Wallet engine | BDK 3.2.0 (`bdk-swift` on iOS, `bdk-android` on Android) |
+| Wallet engine | BDK 3.2 (`bdk-swift` 3.2.0 on iOS, `bdk-android` 3.2.1 on Android — same Rust core) |
 | Secure storage | SkipKeychain (iOS Keychain / Android Keystore) — mnemonics only |
 | Local storage | BDK-owned SQLite (chain data) + JSON wallet-list metadata (no SkipSQL) |
 | Min OS | iOS 26+ · Android 9+ (API 28) |
@@ -240,6 +240,7 @@ and it does reveal your addresses to that backend — which is why it isn't run 
 - `docs/release.md` — build / sign / ship to App Store + Google Play.
 - `docs/coin-splitting.md` — how shared coins are detected and separated (the money-critical one).
 - `docs/seed-container-model.md` — the wallet/network model: a wallet is a seed, the network is switched inside it.
+- `docs/waiting-on.md` — what we've asked other teams for (and upstream fixes we need), with how to check each.
 - `docs/` — decision records: key storage & derivation, accounts & labels, backends & endpoints, CoinNews, and more.
 
 ## Open source & acknowledgements

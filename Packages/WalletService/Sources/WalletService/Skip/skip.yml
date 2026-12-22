@@ -19,7 +19,8 @@ build:
   contents:
     - block: 'dependencies'
       contents:
-        # Android BDK binding (mavenCentral). Keep in lock-step with bdk-swift (both exactly 3.2.0).
-        - 'implementation("org.bitcoindevkit:bdk-android:3.2.0")'
+        # Android BDK binding (mavenCentral). Same Rust core as bdk-swift 3.2.0: 3.2.1 only fixes the
+        # Android .so to 16 KB page alignment (bdk-ffi #1172), required for Google Play.
+        - 'implementation("org.bitcoindevkit:bdk-android:3.2.1")'
         # BIP-340 Schnorr for CoinNews authorship (Android side; iOS uses swift-secp256k1/P256K).
         - 'implementation("fr.acinq.secp256k1:secp256k1-kmp-jni-android:0.26.0")'
